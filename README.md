@@ -2,7 +2,7 @@
 
 把《资源规划表 懒人优化版》里的月供、免费水、付费水、火量、抽卡和花费，拆成一屏一个问题的分步计算器。
 
-- 在线使用：<https://snnowhitte.github.io/pjsk-plan/>
+- 在线使用：<https://SnnowWhitte.github.io/pjsk-plan/>（手动输入时请保留 `SnnowWhitte` 的大小写）
 - 问题反馈 / 参与维护：<https://github.com/SnnowWhitte/pjsk-plan/issues>
 - 纯静态网站：无后端、无登录、无第三方统计；数据只在浏览器里计算。
 
