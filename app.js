@@ -119,7 +119,13 @@
   function renderHome() {
     main.innerHTML = [
       '<section class="screen landing">',
-      '  <p class="eyebrow">PJSK 资源规划</p>',
+      '  <div class="hero-head">',
+      '    <span class="logo-badge logo-badge-lg"><img src="assets/logo.png" alt=""></span>',
+      '    <div class="hero-meta">',
+      '      <p class="eyebrow">PJSK RESOURCE PLANNER</p>',
+      '      <p class="byline">by SnnowWhitte</p>',
+      '    </div>',
+      '  </div>',
       '  <h1>把表格里的事，<br>拆成一个个小问题。</h1>',
       '  <p class="lede">算到目标活动开始前：够不够火、抽完还能剩多少水、要花多少钱。</p>',
       '  <div class="landing-actions">',

@@ -6,12 +6,18 @@
   <title>PJSK 资源规划</title>
   <meta name="theme-color" content="#f4f1ea">
   <meta name="description" content="把资源规划表拆成一个个小问题：算到目标活动开始前，够不够火、抽完还剩多少水、要花多少钱。">
+  <meta name="author" content="SnnowWhitte">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="app">
     <header class="topbar">
-      <button class="brand" type="button" data-action="home" aria-label="回到开始页">PJSK 资源规划</button>
+      <button class="brand" type="button" data-action="home" aria-label="回到开始页">
+        <span class="logo-badge logo-badge-sm"><img src="assets/logo.png" alt=""></span>
+        <span class="brand-text">PJSK 资源规划</span>
+      </button>
       <div class="topbar-right">
         <span class="step-count" id="stepCount" hidden></span>
         <button class="linkbtn" type="button" id="resultBtn" data-action="showResult" hidden>看结果</button>
@@ -23,7 +29,12 @@
     </div>
     <main id="main" class="main"></main>
     <footer class="footer">
-      <p><a href="https://github.com/SnnowWhitte/pjsk-plan" target="_blank" rel="noopener">GitHub 仓库</a> · 数据只在你这台设备上计算，不上传。</p>
+      <p class="credit">
+        <img class="credit-mark" src="assets/logo.png" alt="">
+        <span>by SnnowWhitte</span><span class="sep">·</span>
+        <a href="https://github.com/SnnowWhitte/pjsk-plan" target="_blank" rel="noopener">GitHub 仓库</a>
+      </p>
+      <p>数据只在你这台设备上计算，不上传。</p>
       <details class="about">
         <summary>口径说明</summary>
         <div class="about-body">

@@ -45,6 +45,7 @@ python3 -m http.server 8787 --bind 127.0.0.1
 | `engine.js` | 纯计算引擎：28 个月供选项、26 位角色生日、收入 / 火量 / 抽卡 / 花费公式 |
 | `app.js` | 分步向导：一屏一题、校验、结果页、复制结果 |
 | `tests/` | 引擎的独立 Python 对照实现 + 7 组场景（`node tests/compare.cjs`） |
+| `assets/` | 个人 logo（SnnowWhitte 的 GitHub 头像）、favicon、apple-touch-icon |
 | `shots/` | 页面截图 |
 | `CONTRIBUTING.md` | 怎么参与维护 |
 | `LICENSE` | MIT |
@@ -77,6 +78,10 @@ node compare.cjs                                          # 逐项比对 engine.
 ```
 
 默认示例场景（原表当前填法，基准日 2026-12-27）：163 天 / 23 周 / 6 个月 / 14 个生日；可获免费水 113,310；活动开始 10,253 火（需求 10,000）；抽卡 900 抽：绿抽 31、粉票 26 张（260 抽）、付费十抽 +10，仍需 599 抽 = 179,700 免费水；抽卡后免费水 −23,690；付费水余额 54,220，补完缺口剩 30,530，不用额外补氪；养号花费 2,802 元。
+
+## 品牌 / logo
+
+页面里用的是 SnnowWhitte 的 GitHub 头像作为个人 logo（`assets/logo.png`，透明底），主色也取自头像的青色。要换 logo：替换 `assets/logo.png`（建议 256×256 透明 PNG）、`assets/favicon.png`（64×64）和 `assets/apple-touch-icon.png`（180×180）；配色在 `styles.css` 顶部的 `:root` 里改 `--accent` / `--teal`。
 
 ## 怎么改
 
