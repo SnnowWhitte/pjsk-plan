@@ -43,7 +43,7 @@ def calc(s):
     pulls=nums['pulls']
     fw={'pass':P['free']*months,'card':C['free']*days,'exchange':min(weeks*500,yfac*30*500),'events':1200*gap,'login':50*days,'challenge':220*weeks,'birthday':B['free']*nb,'boxes':180*gap}
     freeGain=sum(fw.values())
-    fp={'fufu':500*months,'exchange':10*weeks,'share':min(5*weeks,yfac*30*5),'events':10*gap,'birthday':B['fire']*nb,'convert':9*days}
+    fp={'fufu':P['fire']*months,'exchange':10*weeks,'share':min(5*weeks,yfac*30*5),'events':10*gap,'birthday':B['fire']*nb,'convert':9*days}
     fireGrind=sum(fp.values())
     currentFire=nums['smallCan']+nums['stamina']+10*nums['bigCan']
     shortBefore=need-currentFire-fireGrind
