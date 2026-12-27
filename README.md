@@ -41,11 +41,11 @@ python3 -m http.server 8787 --bind 127.0.0.1
 | 文件 | 作用 |
 | --- | --- |
 | `index.html` | 页面骨架、页脚口径说明 |
-| `styles.css` | 样式（暖白底 + 单一青色强调，手机 / 平板自适应） |
+| `styles.css` | 样式（浅紫底 + 单一紫色强调，手机 / 平板自适应） |
 | `engine.js` | 纯计算引擎：28 个月供选项、26 位角色生日、收入 / 火量 / 抽卡 / 花费公式 |
 | `app.js` | 分步向导：一屏一题、校验、结果页、复制结果 |
 | `tests/` | 引擎的独立 Python 对照实现 + 7 组场景（`node tests/compare.cjs`） |
-| `assets/` | 个人 logo（SnnowWhitte 的 GitHub 头像）、favicon、apple-touch-icon |
+| `assets/` | 个人 logo（紫发 Q 版头像）、favicon、apple-touch-icon |
 | `shots/` | 页面截图 |
 | `CONTRIBUTING.md` | 怎么参与维护 |
 | `LICENSE` | MIT |
@@ -81,7 +81,7 @@ node compare.cjs                                          # 逐项比对 engine.
 
 ## 品牌 / logo
 
-页面里用的是 SnnowWhitte 的 GitHub 头像作为个人 logo（`assets/logo.png`，透明底），主色也取自头像的青色。要换 logo：替换 `assets/logo.png`（建议 256×256 透明 PNG）、`assets/favicon.png`（64×64）和 `assets/apple-touch-icon.png`（180×180）；配色在 `styles.css` 顶部的 `:root` 里改 `--accent` / `--teal`。
+页面里用的是用户提供的紫发 Q 版头像作为个人 logo（`assets/logo.png`，透明底），主色也取自头像的紫色。要换 logo：替换 `assets/logo.png`（建议 256×256 透明 PNG）、`assets/favicon.png`（64×64）和 `assets/apple-touch-icon.png`（180×180）；配色在 `styles.css` 顶部的 `:root` 里改 `--bg` / `--accent` / `--accent-ink` / `--accent-soft`。
 
 ## 怎么改
 

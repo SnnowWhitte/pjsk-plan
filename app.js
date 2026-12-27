@@ -132,6 +132,7 @@
       '    <button class="btn btn-primary btn-lg" type="button" data-action="startBlank">开始填写</button>',
       '    <button class="btn btn-secondary btn-lg" type="button" data-action="startSample">看示例结果</button>',
       '  </div>',
+      '  <p class="notice">如果会做mfy名片请联系<strong>2847223426</strong>，有偿找人做名片</p>',
       '  <ul class="points">',
       '    <li>月供、免费水、付费水、火量、抽卡一起算</li>',
       '    <li>一屏一个问题，点选后自动下一步</li>',
