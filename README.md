@@ -100,7 +100,7 @@ node compare.cjs                                          # 逐项比对 engine.
 
 ## 发布
 
-`main` 分支根目录就是站点，GitHub Pages 从 `main / (root)` 自动构建；推到 `main` 后等 1–2 分钟生效。
+`main` 分支根目录就是站点，GitHub Pages 从 `main / (root)` 自动构建；推到 `main` 后等 1–2 分钟生效。GitHub Pages 静态资源默认缓存 10 分钟；改了 `app.js` / `engine.js` / `styles.css` 后如果浏览器还显示旧版，就把 `index.html` 里的 `?v=` 版本号递增，或者强制刷新。
 
 ## License
 
