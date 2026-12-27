@@ -144,7 +144,7 @@
       '      <p class="byline">by SnnowWhitte</p>',
       '    </div>',
       '  </div>',
-      '  <h1>把表格里的事，<br>拆成一个个小问题。</h1>',
+      '  <h1>PJSK冲榜资源规划</h1>',
       '  <p class="lede">算到目标活动开始前：够不够火、抽完还能剩多少水、要花多少钱。</p>',
       '  <div class="landing-actions">',
       '    <button class="btn btn-primary btn-lg" type="button" data-action="startBlank">开始填写</button>',
@@ -454,7 +454,7 @@
       (r.inputs.gapUnknown ? ' · 目标活动编号：不知道（按一年后估算）' : '');
     var extraNotes = [];
     if (r.inputs.gapUnknown) extraNotes.push('目标活动编号选了「不知道」：日期按一年后估算，活动间隔相关收益未计。');
-    if (!r.inputs.badgeWeekly) extraNotes.push('闪耀徽章兑换所按「否」处理：每周兑换所 500 免费水未计（火量里的 10 火/周不变）。');
+    if (!r.inputs.badgeWeekly) extraNotes.push('闪耀徽章兑换所按「否」处理：每周兑换所 500 免费水、10 火/周均未计。');
 
     var stats = [
       '<div class="stats">',
@@ -585,7 +585,7 @@
     lines.push('免费水：当前 ' + fmt(r.free.current) + ' + 可获得 ' + fmt(r.free.gain) + ' − 抽卡 ' + fmt(r.pulls.cost) + ' − 碎水 ' + fmt(r.fire.crystals) + ' = ' + fmtSigned(r.free.balance));
     lines.push('期间生日 ' + r.birthdays.length + ' 个' + (r.birthdays.length ? '：' + r.birthdays.map(function (b) { return b.short; }).join('、') : ''));
     if (r.inputs.gapUnknown) lines.push('目标活动编号选了「不知道」：日期按一年后估算，活动间隔相关收益未计。');
-    if (!r.inputs.badgeWeekly) lines.push('闪耀徽章兑换所按「否」处理：每周兑换所 500 免费水未计（火量里的 10 火/周不变）。');
+    if (!r.inputs.badgeWeekly) lines.push('闪耀徽章兑换所按「否」处理：每周兑换所 500 免费水、10 火/周均未计。');
     return lines.join('\n');
   }
   function copyFallback(text) {

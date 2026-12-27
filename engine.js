@@ -113,8 +113,8 @@
       key: 'badge', title: '闪耀徽章兑换所是否要自行计算？',
       hint: '部分人兑换次数快用完了：新手直接选「是」；老东西选「否」，自己看剩余兑换次数另外算。',
       options: [
-        opt('y1', '是（按每周 500 自动算）', '每周兑换所 500 免费水正常计入', 0, 0, 0, 0, { weeklyExchange: true }),
-        opt('y0', '否（自己算）', '每周兑换所 500 免费水按 0 计', 0, 0, 0, 0)
+        opt('y1', '是（按每周 500 自动算）', '每周兑换所 500 免费水 + 10 火正常计入', 0, 0, 0, 0, { weeklyExchange: true }),
+        opt('y0', '否（自己算）', '每周兑换所 500 免费水 + 10 火按 0 计', 0, 0, 0, 0)
       ]
     },
     {
@@ -325,7 +325,7 @@
     // ---- 火（对应原表 AJ17:AJ23；不含火罐礼包/官网火罐包）----
     var fireParts = [
       { label: '烤森通行证', value: P.fire * months }, // 原表固定500；改为随通行证选项（我的世界/组合为500/月）
-      { label: '每周兑换所', value: 10 * weeks },
+      { label: '每周兑换所', value: BD.weeklyExchange ? 10 * weeks : 0 },
       { label: '每周分享', value: Math.min(5 * weeks, yearsFactor * 30 * 5) },
       { label: '活动兑换所', value: 10 * numeric.gap },
       { label: '生日礼包', value: B.fire * nb },
