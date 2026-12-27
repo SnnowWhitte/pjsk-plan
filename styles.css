@@ -362,3 +362,18 @@ details.card .fold-body .kv { margin-top: 0; }
   overflow-wrap: anywhere;
 }
 .notice strong { color: var(--accent-ink); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+
+/* ---------- event helpers / unknown number ---------- */
+.date-helper { margin-top: 10px; }
+.bot-note { color: var(--accent-ink); }
+.gap-options { margin-top: 18px; }
+.dateInput:disabled { opacity: .65; }
+
+/* ---------- footer share ---------- */
+.share-note {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  line-height: 1.75;
+}
+.share-note a { color: var(--accent-ink); overflow-wrap: anywhere; }

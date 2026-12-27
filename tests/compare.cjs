@@ -11,6 +11,9 @@ scenarios.forEach((s, i) => {
   const r = engine.calc(s);
   const e = ref[i];
   if (!r.ok) { console.log('CASE', i, 'engine error', r.errors); fails++; return; }
+  chk(`[${i}] eventDate`, r.inputs.eventDate, e.eventDate);
+  chk(`[${i}] gapUnknown`, r.inputs.gapUnknown, e.gapUnknown);
+  chk(`[${i}] badgeWeekly`, r.inputs.badgeWeekly, e.badgeWeekly);
   chk(`[${i}] months`, r.period.months, e.months);
   chk(`[${i}] weeks`, r.period.weeks, e.weeks);
   chk(`[${i}] days`, r.period.days, e.days);

@@ -10,6 +10,7 @@ CATS={
  'pass':[('p0',0,0,0,0,{}),('p1',4200,1390,0,68,{}),('p2',5000,4400,0,98,{}),('p3',0,2010,500,98,{}),('p4',5000,6410,500,166,{})],
  'greenpack':[('g0',0,0,0,0,{}),('g1',6000,0,0,136,{})],
  'weeklypull':[('w0',0,0,0,0,{}),('w1',300,0,0,6,{})],
+ 'badge':[('y1',0,0,0,0,{'weeklyExchange':True}),('y0',0,0,0,0,{})],
  'birthday':[('b0',0,0,0,0,{}),('b1',420,0,20,12,{}),('b2',630,0,0,18,{}),('b3',1050,0,20,30,{}),('b4',1050,0,40,60,{}),('b5',1050,0,20,30,{})],
  'firepack':[('fp0',0,0,0,0,{}),('fp1',0,-1500,200,0,{'autoPacks':True})],
  'paid10':[('j0',0,0,0,0,{}),('j1',0,-1500,0,0,{'bonus10':True})],
@@ -18,15 +19,25 @@ CATS={
 def d(s): 
     y,m,dd=map(int,s.split('-')); return date(y,m,dd)
 def calc(s):
-    base=d(s['baseDate']); event=d(s['eventDate'])
-    gap=s['gap']; need=s['needFire']
+    base=d(s['baseDate'])
+    gap_unknown = s.get('gap') == 'unknown'
+    if gap_unknown:
+        try:
+            event = base.replace(year=base.year + 1)
+        except ValueError:
+            event = date(base.year + 1, 3, 1)
+        gap = 0
+    else:
+        event = d(s['eventDate'])
+        gap = s['gap']
+    need=s['needFire']
     nums={k:s[k] for k in ['bigCan','smallCan','stamina','pink','green','freeWater','paidWater','pulls']}
     ch={}
     for k,opts in CATS.items():
         cid=(s.get('choices') or {}).get(k) or opts[0][0]
         o=[x for x in opts if x[0]==cid][0]
         ch[k]=dict(id=o[0],free=o[1],paid=o[2],fire=o[3],price=o[4],**o[5])
-    C,F,P,G,W,B,FP,J,K=[ch[k] for k in ['card','fufu','pass','greenpack','weeklypull','birthday','firepack','paid10','webpack']]
+    C,F,P,G,W,BD,B,FP,J,K=[ch[k] for k in ['card','fufu','pass','greenpack','weeklypull','badge','birthday','firepack','paid10','webpack']]
     def wd(dt): return (dt.weekday()+1)%7+1
     def next_month_first(dt): return date(dt.year+(dt.month==12),(dt.month%12)+1,1)
     end=next_month_first(event)
@@ -41,7 +52,7 @@ def calc(s):
             except ValueError: continue
             if base<=t<=event: nb+=1
     pulls=nums['pulls']
-    fw={'pass':P['free']*months,'card':C['free']*days,'exchange':min(weeks*500,yfac*30*500),'events':1200*gap,'login':50*days,'challenge':220*weeks,'birthday':B['free']*nb,'boxes':180*gap}
+    fw={'pass':P['free']*months,'card':C['free']*days,'exchange':min(weeks*500,yfac*30*500) if BD.get('weeklyExchange') else 0,'events':1200*gap,'login':50*days,'challenge':220*weeks,'birthday':B['free']*nb,'boxes':180*gap}
     freeGain=sum(fw.values())
     fp={'fufu':P['fire']*months,'exchange':10*weeks,'share':min(5*weeks,yfac*30*5),'events':10*gap,'birthday':B['fire']*nb,'convert':9*days}
     fireGrind=sum(fp.values())
@@ -76,7 +87,7 @@ def calc(s):
     extra=max(0,freeShort-paidBalance)
     paidAfter=max(0,paidBalance-freeShort)
     spend=B['price']*nb+W['price']*weeks+G['price']*months+P['price']*months+F['price']*months+C['price']*months+K['price']*weeks
-    return dict(ok=True,months=months,weeks=weeks,days=days,yearsFactor=yfac,birthdayCount=nb,
+    return dict(ok=True,eventDate=event.isoformat(),gapUnknown=gap_unknown,badgeWeekly=bool(BD.get('weeklyExchange')),months=months,weeks=weeks,days=days,yearsFactor=yfac,birthdayCount=nb,
       freeGain=freeGain,freeParts=fw,pullCost=pullCost,freeBalance=freeBalance,freeShort=freeShort,
       fireGrind=fireGrind,fireParts=fp,currentFire=currentFire,webFire=webFire,packs=packs,fireStart=fireStart,fireShort=fireShort,crystals=crystals,fireLeft=fireLeft,shortBefore=shortBefore,
       paidNet=paidNet,paidParts=pw,paidBalance=paidBalance,extraTopUp=extra,paidAfter=paidAfter,

@@ -1,6 +1,6 @@
-/* PJSK 资源规划 · 计算引擎（纯函数，无依赖）
+/* PJSK 冲榜资源规划 · 计算引擎（纯函数，无依赖）
  * 口径来自《资源规划表 懒人优化版.xlsx》（12/27 版）的《月供自查表》与隐藏计算列。
- * 与原表有意不同的 4 处修正见 README / 页面「口径说明」。
+ * 与原表有意不同的 5 处修正见 README / 页面「口径说明」。
  */
 (function (root) {
   'use strict';
@@ -110,6 +110,14 @@
       ]
     },
     {
+      key: 'badge', title: '闪耀徽章兑换所是否要自行计算？',
+      hint: '部分人兑换次数快用完了：新手直接选「是」；老东西选「否」，自己看剩余兑换次数另外算。',
+      options: [
+        opt('y1', '是（按每周 500 自动算）', '每周兑换所 500 免费水正常计入', 0, 0, 0, 0, { weeklyExchange: true }),
+        opt('y0', '否（自己算）', '每周兑换所 500 免费水按 0 计', 0, 0, 0, 0)
+      ]
+    },
+    {
       key: 'birthday', title: '生日礼包怎么买？',
       hint: '按计算基准日到活动日之间的角色生日数量计算，每个生日买一次。',
       options: [
@@ -152,7 +160,7 @@
 
   var NONE_CHOICES = {
     card: 'c0', fufu: 'f0', pass: 'p0', greenpack: 'g0', weeklypull: 'w0',
-    birthday: 'b0', firepack: 'fp0', paid10: 'j0', webpack: 'k0'
+    badge: 'y1', birthday: 'b0', firepack: 'fp0', paid10: 'j0', webpack: 'k0'
   };
 
   // 原表当前填法（C3:K3 与 D13:D21）
@@ -165,7 +173,7 @@
     pink: 26, green: 8, freeWater: 42700, paidWater: 100, pulls: 900,
     choices: {
       card: 'c3', fufu: 'f0', pass: 'p4', greenpack: 'g0', weeklypull: 'w1',
-      birthday: 'b4', firepack: 'fp0', paid10: 'j1', webpack: 'k0'
+      badge: 'y1', birthday: 'b4', firepack: 'fp0', paid10: 'j1', webpack: 'k0'
     }
   };
 
@@ -196,6 +204,11 @@
     return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
   }
   function addDays(t, n) { return t + n * 86400000; }
+  // 一年后（2/29 顺延到 3/1，和 Date.UTC 的归一化一致）
+  function addOneYear(t) {
+    var d = new Date(t);
+    return Date.UTC(d.getUTCFullYear() + 1, d.getUTCMonth(), d.getUTCDate());
+  }
   function excelWeekday(t) { return new Date(t).getUTCDay() + 1; } // Sunday=1 ... Saturday=7
 
   // 完整自然月数：base → EOMONTH(活动日)+1（原表 AQ4，去掉 "ym" 的年回绕）
@@ -256,9 +269,11 @@
   function calc(state) {
     var errors = [];
     var baseT = parseISODate(state.baseDate);
-    var eventT = parseISODate(state.eventDate);
+    var gapUnknown = state.gap === 'unknown';
+    // 目标活动编号不知道：日期也不参与计算，统一按基准日一年后估算周期
+    var eventT = gapUnknown ? (baseT === null ? null : addOneYear(baseT)) : parseISODate(state.eventDate);
     if (baseT === null) errors.push('计算基准日格式不对');
-    if (eventT === null) errors.push('请填写目标活动开始日期');
+    if (!gapUnknown && eventT === null) errors.push('请填写目标活动开始日期');
     if (baseT !== null && eventT !== null && eventT < baseT) errors.push('活动日期不能早于计算基准日');
 
     var numeric = {};
@@ -270,6 +285,7 @@
     ];
     numericFields.forEach(function (f) {
       var key = f[0], label = f[1], required = f[2];
+      if (key === 'gap' && gapUnknown) { numeric.gap = 0; return; }
       var raw = state[key];
       var blank = raw === '' || raw === undefined || raw === null;
       if (required && blank) { errors.push('请填写' + label); numeric[key] = 0; return; }
@@ -284,7 +300,7 @@
     if (errors.length) return { ok: false, errors: errors };
 
     var C = co.chosen.card, F = co.chosen.fufu, P = co.chosen.pass, G = co.chosen.greenpack,
-      W = co.chosen.weeklypull, B = co.chosen.birthday, FP = co.chosen.firepack,
+      W = co.chosen.weeklypull, BD = co.chosen.badge, B = co.chosen.birthday, FP = co.chosen.firepack,
       J = co.chosen.paid10, K = co.chosen.webpack;
 
     var per = period(baseT, eventT);
@@ -297,7 +313,7 @@
     var fwParts = [
       { label: '通行证', value: P.free * months },
       { label: '月卡（按天）', value: C.free * days },
-      { label: '每周兑换所', value: Math.min(weeks * 500, yearsFactor * 30 * 500) },
+      { label: '每周兑换所', value: BD.weeklyExchange ? Math.min(weeks * 500, yearsFactor * 30 * 500) : 0 },
       { label: '活动 / 剧情 / 演唱会', value: 1200 * numeric.gap },
       { label: '每日登录', value: 50 * days },
       { label: '每周挑战', value: 220 * weeks },
@@ -380,8 +396,10 @@
       ok: true,
       errors: [],
       inputs: {
-        baseDate: state.baseDate, eventDate: state.eventDate,
-        gap: numeric.gap, needFire: numeric.needFire, pulls: pulls
+        baseDate: state.baseDate, eventDate: isoOf(eventT),
+        gap: gapUnknown ? null : numeric.gap, gapUnknown: gapUnknown,
+        badgeWeekly: !!BD.weeklyExchange,
+        needFire: numeric.needFire, pulls: pulls
       },
       period: per,
       birthdays: bdays,

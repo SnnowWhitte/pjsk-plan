@@ -10,8 +10,8 @@
 
   // ---------------- steps ----------------
   var STEPS = [
-    { type: 'date', section: '活动', title: '目标活动哪天开始？', hint: '填活动开始日期。所有收入都算到这一天（含当天）。', key: 'eventDate' },
-    { type: 'number', section: '活动', title: '离目标活动还有几期？', hint: '目标活动编号 − 当前活动编号。比如现在 187 期、目标 207 期，就填 20。', key: 'gap', suffix: '期' },
+    { type: 'date', section: '活动', title: '目标活动哪天开始？', hint: '填活动开始日期。所有收入都算到这一天（含当天）。不懂日期可以找会用 bot 的人帮忙查；实在不会，直接填一年后。', key: 'eventDate' },
+    { type: 'number', section: '活动', title: '离目标活动还有几期？', hint: '目标活动编号 − 当前活动编号。比如现在 187 期、目标 207 期，就填 20。不知道的话，选下面的「不知道」。', key: 'gap', suffix: '期' },
     { type: 'number', section: '活动', title: '这次活动需要多少火？', hint: '义诊结果，或者按全程火自己估的数。', key: 'needFire', suffix: '火' },
     {
       type: 'group', section: '账号', title: '号上现在有多少火？', hint: '大火罐 1 个 = 10 火；非火罐体力按你数好的填。',
@@ -114,6 +114,24 @@
     var el = document.getElementById('stepError');
     if (el) { el.hidden = true; el.textContent = ''; }
   }
+  function oneYearLaterISO() {
+    var t = engine.parseISODate(state.baseDate);
+    if (t === null) t = engine.parseISODate(engine.TODAY_ISO);
+    if (t === null) return '';
+    var d = new Date(t);
+    var out = new Date(Date.UTC(d.getUTCFullYear() + 1, d.getUTCMonth(), d.getUTCDate()));
+    return out.getUTCFullYear() + '-' + String(out.getUTCMonth() + 1).padStart(2, '0') + '-' + String(out.getUTCDate()).padStart(2, '0');
+  }
+  function botNote() {
+    return '<p class="tip bot-note">活动可以用 bot 来查看，本网站不提供 bot。</p>';
+  }
+  function syncGapUnknownUI() {
+    var btn = main.querySelector('[data-action="gapUnknown"]');
+    if (!btn) return;
+    var on = state.gap === 'unknown';
+    btn.classList.toggle('selected', on);
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+  }
 
   // ---------------- landing ----------------
   function renderHome() {
@@ -122,7 +140,7 @@
       '  <div class="hero-head">',
       '    <span class="logo-badge logo-badge-lg"><img src="assets/logo.png" alt=""></span>',
       '    <div class="hero-meta">',
-      '      <p class="eyebrow">PJSK RESOURCE PLANNER</p>',
+      '      <p class="eyebrow">PJSK TIER RESOURCE PLANNER</p>',
       '      <p class="byline">by SnnowWhitte</p>',
       '    </div>',
       '  </div>',
@@ -145,6 +163,7 @@
 
   // ---------------- step rendering ----------------
   function datePreviewText() {
+    if (state.gap === 'unknown') return '目标活动编号为「不知道」：日期按一年后估算，这里不用填日期。';
     var b = engine.parseISODate(state.baseDate);
     var e = engine.parseISODate(state.eventDate);
     if (b === null || e === null) return '';
@@ -159,13 +178,17 @@
   }
   function dateBody() {
     var open = state.baseDate && state.baseDate !== engine.TODAY_ISO ? ' open' : '';
+    var unknownTarget = state.gap === 'unknown';
     return [
       '<div class="date-wrap">',
       '  <label class="field">',
       '    <span class="field-label">活动开始日期</span>',
-      '    <input class="dateInput" type="date" data-key="eventDate" value="' + esc(state.eventDate || '') + '">',
+      '    <input class="dateInput" type="date" data-key="eventDate" value="' + esc(state.eventDate || '') + '"' + (unknownTarget ? ' disabled' : '') + '>',
       '  </label>',
       '  <p class="preview" id="datePreview">' + esc(datePreviewText()) + '</p>',
+      unknownTarget
+        ? '  <p class="tip">目标活动编号已选「不知道」，日期按一年后估算。 <button class="linkbtn" type="button" data-action="clearGapUnknown">改回填写活动编号</button></p>'
+        : '  <p class="date-helper"><button class="linkbtn" type="button" data-action="dateOneYear">不知道日期？直接填一年后</button></p>',
       '  <details class="more"' + open + '>',
       '    <summary>计算基准日（默认今天）</summary>',
       '    <label class="field">',
@@ -174,6 +197,7 @@
       '    </label>',
       '    <p class="field-note">想按以前某一天复现规划时改这里；生日礼包也按这个区间数。</p>',
       '  </details>',
+      botNote(),
       '</div>'
     ].join('');
   }
@@ -182,9 +206,21 @@
     if (st.key === 'needFire') {
       help = '<details class="more"><summary>不会算火？</summary>' +
         '<p class="field-note">当期已经组好卡：先在 <a href="https://web.resona.cn/tools/pt-calculator" target="_blank" rel="noopener">resona 的 pt-calculator</a> 算好一把多人的 pt，再用「榜线 ÷ 每把 pt × 火量」估算。其他情况按义诊结果或全程火估。</p></details>';
+      if (state.gap === 'unknown') help += '<p class="tip">目标活动编号选了「不知道」时，这里可以填 0，只看攒水和抽卡。</p>';
+    }
+    var unknownGap = st.key === 'gap' && state.gap === 'unknown';
+    var value = unknownGap ? '' : fmtInput(state[st.key]);
+    var placeholder = unknownGap ? '不知道' : '0';
+    if (st.key === 'gap') {
+      help += '<div class="options gap-options">' +
+        '<button type="button" class="option' + (unknownGap ? ' selected' : '') + '" role="radio" aria-checked="' + (unknownGap ? 'true' : 'false') + '" data-action="gapUnknown">' +
+        '<span class="option-text"><span class="option-label">不知道目标活动编号</span>' +
+        '<span class="option-note">跳过编号；日期按一年后估算，活动间隔相关收益不计</span></span>' +
+        '<span class="option-mark" aria-hidden="true">✓</span></button>' +
+        '</div>' + botNote();
     }
     return '<label class="bigfield">' +
-      '<input class="num" type="text" inputmode="numeric" autocomplete="off" data-key="' + st.key + '" value="' + esc(fmtInput(state[st.key])) + '" placeholder="0" aria-label="' + esc(st.title) + '">' +
+      '<input class="num" type="text" inputmode="numeric" autocomplete="off" data-key="' + st.key + '" value="' + esc(value) + '" placeholder="' + esc(placeholder) + '" aria-label="' + esc(st.title) + '">' +
       '<span class="suffix">' + esc(st.suffix) + '</span></label>' + help;
   }
   function groupBody(st) {
@@ -207,6 +243,8 @@
   }
   function renderStep() {
     var st = STEPS[stepIndex];
+    var hintText = st.hint;
+    if (st.type === 'date' && state.gap === 'unknown') hintText = '目标活动编号选了「不知道」：日期不参与计算，会按基准日一年后估算。';
     var body = '';
     if (st.type === 'date') body = dateBody();
     else if (st.type === 'number') body = numberBody(st);
@@ -219,7 +257,7 @@
       '<section class="screen panel">',
       '  <p class="eyebrow">' + esc(st.section) + '</p>',
       '  <h1 class="question">' + esc(st.title) + '</h1>',
-      '  <p class="hint">' + esc(st.hint) + '</p>',
+      '  <p class="hint">' + esc(hintText) + '</p>',
       body,
       skip,
       '  <p class="error" id="stepError" role="alert"' + (errorMsg ? '' : ' hidden') + '>' + esc(errorMsg) + '</p>',
@@ -244,13 +282,15 @@
     var st = STEPS[i];
     if (st.type === 'date') {
       var b = engine.parseISODate(state.baseDate);
-      var e = engine.parseISODate(state.eventDate);
       if (b === null) return '计算基准日格式不对。';
+      if (state.gap === 'unknown') return '';
+      var e = engine.parseISODate(state.eventDate);
       if (e === null) return '请选择目标活动开始日期。';
       if (e < b) return '活动日期不能早于计算基准日。';
       return '';
     }
     if (st.type === 'number') {
+      if (st.key === 'gap' && state.gap === 'unknown') return '';
       var r = intOrBlank(state[st.key]);
       if (r.blank) return '请填写' + (st.key === 'gap' ? '活动间隔' : '活动所需火量') + '。';
       if (r.bad) return '只能填 0 或正整数。';
@@ -410,6 +450,11 @@
     if (!r || !r.ok) { goHome(); return; }
     var v = verdictOf(r);
     var bdayShort = r.birthdays.map(function (b) { return b.short; });
+    var metaText = r.inputs.baseDate + ' → ' + r.inputs.eventDate + ' · ' + r.period.months + ' 个月 / ' + r.period.weeks + ' 周 / ' + r.period.days + ' 天' +
+      (r.inputs.gapUnknown ? ' · 目标活动编号：不知道（按一年后估算）' : '');
+    var extraNotes = [];
+    if (r.inputs.gapUnknown) extraNotes.push('目标活动编号选了「不知道」：日期按一年后估算，活动间隔相关收益未计。');
+    if (!r.inputs.badgeWeekly) extraNotes.push('闪耀徽章兑换所按「否」处理：每周兑换所 500 免费水未计（火量里的 10 火/周不变）。');
 
     var stats = [
       '<div class="stats">',
@@ -502,7 +547,7 @@
       '<section class="screen result">',
       '  <p class="eyebrow">结果</p>',
       '  <h1 class="verdict' + (v.warn ? ' warn' : '') + '">' + esc(v.headline) + '</h1>',
-      '  <p class="meta">' + esc(r.inputs.baseDate) + ' → ' + esc(r.inputs.eventDate) + ' · ' + r.period.months + ' 个月 / ' + r.period.weeks + ' 周 / ' + r.period.days + ' 天</p>',
+      '  <p class="meta">' + esc(metaText) + '</p>',
       '  <p class="lede small">' + esc(v.sub) + '</p>',
       '  <div class="quicklinks">',
       '    <button class="linkbtn" type="button" data-goto="0">改活动</button>',
@@ -515,6 +560,7 @@
       paidCard,
       spendCard,
       '  <p class="note-line">期间生日 ' + r.birthdays.length + ' 个' + (bdayShort.length ? '：' + esc(bdayShort.join('、')) : '') + '</p>',
+      (extraNotes.length ? '  <p class="note-line">' + esc(extraNotes.join(' ')) + '</p>' : ''),
       '  <div class="actions result-actions">',
       '    <button class="btn btn-ghost" type="button" data-action="home">重新开始</button>',
       '    <button class="btn btn-primary" type="button" data-action="copy">复制结果</button>',
@@ -528,7 +574,7 @@
     if (!r || !r.ok) return '';
     var v = verdictOf(r);
     var lines = [];
-    lines.push('PJSK 资源规划（' + r.inputs.baseDate + ' → ' + r.inputs.eventDate + '）');
+    lines.push('PJSK 冲榜资源规划（' + r.inputs.baseDate + ' → ' + r.inputs.eventDate + '）');
     lines.push(v.headline);
     lines.push(v.sub);
     lines.push('活动开始火量：' + fmt(r.fire.start) + '（需求 ' + fmt(r.fire.need) + '，' + (r.fire.short > 0 ? '差 ' + fmt(r.fire.short) : '余 ' + fmt(r.fire.left)) + '）');
@@ -538,6 +584,8 @@
     lines.push('抽卡 ' + fmt(r.pulls.planned) + ' 抽：绿抽 ' + fmt(r.pulls.greenTotal) + ' 张、粉票 ' + fmt(r.pulls.pinkTickets) + ' 张、付费十抽 +' + fmt(r.pulls.paid10Bonus) + '，仍需 ' + fmt(r.pulls.remaining) + ' 抽 = ' + fmt(r.pulls.cost) + ' 免费水');
     lines.push('免费水：当前 ' + fmt(r.free.current) + ' + 可获得 ' + fmt(r.free.gain) + ' − 抽卡 ' + fmt(r.pulls.cost) + ' − 碎水 ' + fmt(r.fire.crystals) + ' = ' + fmtSigned(r.free.balance));
     lines.push('期间生日 ' + r.birthdays.length + ' 个' + (r.birthdays.length ? '：' + r.birthdays.map(function (b) { return b.short; }).join('、') : ''));
+    if (r.inputs.gapUnknown) lines.push('目标活动编号选了「不知道」：日期按一年后估算，活动间隔相关收益未计。');
+    if (!r.inputs.badgeWeekly) lines.push('闪耀徽章兑换所按「否」处理：每周兑换所 500 免费水未计（火量里的 10 火/周不变）。');
     return lines.join('\n');
   }
   function copyFallback(text) {
@@ -618,6 +666,36 @@
       state.choices = engine.clone(engine.NONE_CHOICES);
       showResult();
     }
+    else if (act === 'dateOneYear') {
+      cancelAdvance();
+      var oneYear = oneYearLaterISO();
+      if (oneYear) {
+        state.eventDate = oneYear;
+        errorMsg = '';
+        renderStep();
+        setChrome();
+      }
+    }
+    else if (act === 'gapUnknown') {
+      cancelAdvance();
+      if (advanceTimer || Date.now() < lockUntil) return;
+      state.gap = 'unknown';
+      errorMsg = '';
+      renderStep();
+      setChrome();
+      advanceTimer = setTimeout(function () {
+        advanceTimer = null;
+        lockUntil = Date.now() + 220;
+        if (screen === 'step') goNext(true);
+      }, 170);
+    }
+    else if (act === 'clearGapUnknown') {
+      cancelAdvance();
+      state.gap = '';
+      errorMsg = '';
+      renderStep();
+      setChrome();
+    }
     else if (act === 'copy') copyResult();
   });
 
@@ -629,6 +707,7 @@
       var digits = el.value.replace(/[^\d]/g, '');
       if (el.value !== digits) el.value = digits;
       state[key] = digits === '' ? '' : String(parseInt(digits, 10));
+      if (key === 'gap') syncGapUnknownUI();
     } else if (el.type === 'date') {
       state[key] = el.value;
       updatePreview();
@@ -664,6 +743,7 @@
       state[key] = String(n);
       el.value = fmt(n);
     }
+    if (key === 'gap') syncGapUnknownUI();
     updatePreview();
   });
   main.addEventListener('keydown', function (e) {
