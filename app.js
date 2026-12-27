@@ -10,8 +10,8 @@
 
   // ---------------- steps ----------------
   var STEPS = [
-    { type: 'date', section: '活动', title: '目标活动哪天开始？', hint: '填活动开始日期。所有收入都算到这一天（含当天）。不懂日期可以找会用 bot 的人帮忙查；实在不会，直接填一年后。', key: 'eventDate' },
-    { type: 'number', section: '活动', title: '离目标活动还有几期？', hint: '目标活动编号 − 当前活动编号。比如现在 187 期、目标 207 期，就填 20。不知道的话，选下面的「不知道」。', key: 'gap', suffix: '期' },
+    { type: 'date', section: '活动', title: '目标活动哪天开始？', hint: '填活动开始日期。所有收入都算到这一天（含当天）。不懂日期可以找会用 bot 的人帮忙查。', easy: '实在不会，日期直接填一年后。', key: 'eventDate' },
+    { type: 'number', section: '活动', title: '离目标活动还有几期？', hint: '目标活动编号 − 当前活动编号。比如现在 187 期、目标 207 期，就填 20。', easy: '不知道的话，选下面的「不知道」。', key: 'gap', suffix: '期' },
     { type: 'number', section: '活动', title: '这次活动需要多少火？', hint: '义诊结果，或者按全程火自己估的数。', key: 'needFire', suffix: '火' },
     {
       type: 'group', section: '账号', title: '号上现在有多少火？', hint: '大火罐 1 个 = 10 火；非火罐体力按你数好的填。',
@@ -188,7 +188,7 @@
       '  <p class="preview" id="datePreview">' + esc(datePreviewText()) + '</p>',
       unknownTarget
         ? '  <p class="tip">目标活动编号已选「不知道」，日期按一年后估算。 <button class="linkbtn" type="button" data-action="clearGapUnknown">改回填写活动编号</button></p>'
-        : '  <p class="date-helper"><button class="linkbtn" type="button" data-action="dateOneYear">不知道日期？直接填一年后</button></p>',
+        : '  <p class="date-helper"><button class="easy-choice" type="button" data-action="dateOneYear">不知道日期？直接填一年后</button></p>',
       '  <details class="more"' + open + '>',
       '    <summary>计算基准日（默认今天）</summary>',
       '    <label class="field">',
@@ -213,7 +213,7 @@
     var placeholder = unknownGap ? '不知道' : '0';
     if (st.key === 'gap') {
       help += '<div class="options gap-options">' +
-        '<button type="button" class="option' + (unknownGap ? ' selected' : '') + '" role="radio" aria-checked="' + (unknownGap ? 'true' : 'false') + '" data-action="gapUnknown">' +
+        '<button type="button" class="option option-easy' + (unknownGap ? ' selected' : '') + '" role="radio" aria-checked="' + (unknownGap ? 'true' : 'false') + '" data-action="gapUnknown">' +
         '<span class="option-text"><span class="option-label">不知道目标活动编号</span>' +
         '<span class="option-note">跳过编号；日期按一年后估算，活动间隔相关收益不计</span></span>' +
         '<span class="option-mark" aria-hidden="true">✓</span></button>' +
@@ -245,19 +245,21 @@
     var st = STEPS[stepIndex];
     var hintText = st.hint;
     if (st.type === 'date' && state.gap === 'unknown') hintText = '目标活动编号选了「不知道」：日期不参与计算，会按基准日一年后估算。';
+    var easyText = (st.type === 'date' && state.gap === 'unknown') ? '' : (st.easy || '');
     var body = '';
     if (st.type === 'date') body = dateBody();
     else if (st.type === 'number') body = numberBody(st);
     else if (st.type === 'group') body = groupBody(st);
     else body = choiceBody(st);
     var skip = (st.type === 'choice' && stepIndex === MONTHLY_START)
-      ? '<button class="skip" type="button" data-action="skipMonthly">月供都按不买，直接看结果</button>' : '';
+      ? '<p class="easy-row"><button class="easy-choice" type="button" data-action="skipMonthly">月供都按不买，直接看结果</button></p>' : '';
     var nextLabel = stepIndex === STEPS.length - 1 ? '看结果' : '下一步';
     main.innerHTML = [
       '<section class="screen panel">',
       '  <p class="eyebrow">' + esc(st.section) + '</p>',
       '  <h1 class="question">' + esc(st.title) + '</h1>',
       '  <p class="hint">' + esc(hintText) + '</p>',
+      (easyText ? '  <p class="easy-tip">' + esc(easyText) + '</p>' : ''),
       body,
       skip,
       '  <p class="error" id="stepError" role="alert"' + (errorMsg ? '' : ' hidden') + '>' + esc(errorMsg) + '</p>',
@@ -265,7 +267,7 @@
       '    <button class="btn btn-ghost" type="button" data-action="back"' + (stepIndex === 0 ? ' disabled' : '') + '>上一步</button>',
       '    <button class="btn btn-primary" type="button" data-action="next">' + nextLabel + '</button>',
       '  </div>',
-      (lastResult ? '  <p class="resume"><button class="linkbtn" type="button" data-action="showResult">改完了，直接看结果 →</button></p>' : ''),
+      (lastResult ? '  <p class="resume"><button class="easy-choice" type="button" data-action="showResult">改完了，直接看结果 →</button></p>' : ''),
       '</section>'
     ].join('');
   }
