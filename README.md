@@ -6,7 +6,15 @@ PJSK 冲榜资源规划：把《资源规划表 懒人优化版》里的月供�
 - 问题反馈 / 参与维护：<https://github.com/SnnowWhitte/pjsk-plan/issues>
 - 纯静态网站：无后端、无登录、无第三方统计；数据只在浏览器里计算。
 
-![结果页](shots/02-result.png)
+## 展示
+
+| 首页 | 分步填写 |
+| :---: | :---: |
+| <img src="shots/01-landing.png" width="420" alt="首页"> | <img src="shots/06-event-date.png" width="420" alt="分步填写：目标活动日期"> |
+| **结果页** | **月供选项（手机）** |
+| <img src="shots/02-result.png" width="420" alt="结果页"> | <img src="shots/03-step-monthly.png" width="200" alt="月供选项"> |
+| **手机端首页** | **手机端结果页** |
+| <img src="shots/01-landing-mobile.png" width="160" alt="手机端首页"> | <img src="shots/04-result-mobile.png" width="160" alt="手机端结果页"> |
 
 ## 能算什么
 
