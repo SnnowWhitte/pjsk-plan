@@ -1,0 +1,673 @@
+(function () {
+  'use strict';
+
+  var engine = window.PJSKPlan;
+  if (!engine) {
+    var m = document.getElementById('main');
+    if (m) m.textContent = '计算引擎没有加载成功，请刷新页面。';
+    return;
+  }
+
+  // ---------------- steps ----------------
+  var STEPS = [
+    { type: 'date', section: '活动', title: '目标活动哪天开始？', hint: '填活动开始日期。所有收入都算到这一天（含当天）。', key: 'eventDate' },
+    { type: 'number', section: '活动', title: '离目标活动还有几期？', hint: '目标活动编号 − 当前活动编号。比如现在 187 期、目标 207 期，就填 20。', key: 'gap', suffix: '期' },
+    { type: 'number', section: '活动', title: '这次活动需要多少火？', hint: '义诊结果，或者按全程火自己估的数。', key: 'needFire', suffix: '火' },
+    {
+      type: 'group', section: '账号', title: '号上现在有多少火？', hint: '大火罐 1 个 = 10 火；非火罐体力按你数好的填。',
+      fields: [
+        { key: 'bigCan', label: '大火罐', suffix: '个', note: '1 个 = 10 火' },
+        { key: 'smallCan', label: '小火罐', suffix: '个' },
+        { key: 'stamina', label: '非火罐体力', suffix: '火' }
+      ]
+    },
+    {
+      type: 'group', section: '账号', title: '号上现在有多少水、券？', hint: '免费水 = 抽卡页面总水量 − 付费水。',
+      fields: [
+        { key: 'freeWater', label: '免费水', suffix: '水' },
+        { key: 'paidWater', label: '付费水', suffix: '水' },
+        { key: 'pink', label: '粉票', suffix: '张' },
+        { key: 'green', label: '绿抽', suffix: '抽' },
+        { key: 'pulls', label: '这次计划抽多少', suffix: '抽', note: '本池想下的总抽数' }
+      ]
+    }
+  ];
+  engine.CATEGORIES.forEach(function (cat) {
+    STEPS.push({
+      type: 'choice', section: '月供', title: cat.title, hint: cat.hint,
+      catKey: cat.key, options: cat.options
+    });
+  });
+  var MONTHLY_START = 5;
+  var CARD_RES_STEP = 4;
+  var TOTAL = STEPS.length + 1; // 14 steps + result
+
+  // ---------------- state ----------------
+  var state = engine.clone(engine.SHEET_SAMPLE);
+  var screen = 'home'; // home | step | result
+  var stepIndex = 0;
+  var errorMsg = '';
+  var advanceTimer = null;
+  var lockUntil = 0;
+  var lastResult = null;
+
+  var main = document.getElementById('main');
+  var stepCount = document.getElementById('stepCount');
+  var clearBtn = document.getElementById('clearBtn');
+  var resultBtn = document.getElementById('resultBtn');
+  var progress = document.getElementById('progress');
+  var progressFill = document.getElementById('progressFill');
+  var toastEl = document.getElementById('toast');
+  var toastTimer = null;
+
+  // ---------------- utilities ----------------
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function fmt(n) {
+    var x = Number(n);
+    if (!isFinite(x)) x = 0;
+    return x.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+  }
+  function fmtSigned(n) {
+    var x = Number(n) || 0;
+    if (x > 0) return '+' + fmt(x);
+    if (x < 0) return '−' + fmt(Math.abs(x));
+    return '0';
+  }
+  function fmtInput(v) {
+    if (v === '' || v === null || v === undefined) return '';
+    var x = Number(v);
+    if (!isFinite(x)) return '';
+    return x === 0 ? '0' : fmt(x);
+  }
+  function showToast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2300);
+  }
+  function cancelAdvance() {
+    if (advanceTimer) { clearTimeout(advanceTimer); advanceTimer = null; }
+  }
+  function setChrome() {
+    var isHome = screen === 'home';
+    clearBtn.hidden = isHome;
+    resultBtn.hidden = !(screen === 'step' && lastResult);
+    stepCount.hidden = isHome;
+    progress.hidden = isHome;
+    if (!isHome) {
+      var pct = screen === 'result' ? 100 : Math.round((stepIndex + 1) / TOTAL * 100);
+      progressFill.style.width = pct + '%';
+      stepCount.textContent = screen === 'result' ? '结果' : (stepIndex + 1) + ' / ' + TOTAL;
+    }
+  }
+  function scrollTopNow() {
+    try { window.scrollTo(0, 0); } catch (e) { /* ignore */ }
+  }
+  function clearError() {
+    if (!errorMsg) return;
+    errorMsg = '';
+    var el = document.getElementById('stepError');
+    if (el) { el.hidden = true; el.textContent = ''; }
+  }
+
+  // ---------------- landing ----------------
+  function renderHome() {
+    main.innerHTML = [
+      '<section class="screen landing">',
+      '  <p class="eyebrow">PJSK 资源规划</p>',
+      '  <h1>把表格里的事，<br>拆成一个个小问题。</h1>',
+      '  <p class="lede">算到目标活动开始前：够不够火、抽完还能剩多少水、要花多少钱。</p>',
+      '  <div class="landing-actions">',
+      '    <button class="btn btn-primary btn-lg" type="button" data-action="startBlank">开始填写</button>',
+      '    <button class="btn btn-secondary btn-lg" type="button" data-action="startSample">看示例结果</button>',
+      '  </div>',
+      '  <ul class="points">',
+      '    <li>月供、免费水、付费水、火量、抽卡一起算</li>',
+      '    <li>一屏一个问题，点选后自动下一步</li>',
+      '    <li>示例数据取自原表当前填法，随时可改</li>',
+      '    <li>数据只在本机计算，不上传</li>',
+      '  </ul>',
+      '</section>'
+    ].join('');
+  }
+
+  // ---------------- step rendering ----------------
+  function datePreviewText() {
+    var b = engine.parseISODate(state.baseDate);
+    var e = engine.parseISODate(state.eventDate);
+    if (b === null || e === null) return '';
+    if (e < b) return '活动日期不能早于基准日。';
+    var p = engine.period(b, e);
+    var n = engine.birthdaysBetween(b, e).length;
+    return '距活动开始 ' + fmt(p.days) + ' 天 · ' + p.weeks + ' 周 · ' + p.months + ' 个月 · 期间生日 ' + n + ' 个';
+  }
+  function updatePreview() {
+    var el = document.getElementById('datePreview');
+    if (el) el.textContent = datePreviewText();
+  }
+  function dateBody() {
+    var open = state.baseDate && state.baseDate !== engine.TODAY_ISO ? ' open' : '';
+    return [
+      '<div class="date-wrap">',
+      '  <label class="field">',
+      '    <span class="field-label">活动开始日期</span>',
+      '    <input class="dateInput" type="date" data-key="eventDate" value="' + esc(state.eventDate || '') + '">',
+      '  </label>',
+      '  <p class="preview" id="datePreview">' + esc(datePreviewText()) + '</p>',
+      '  <details class="more"' + open + '>',
+      '    <summary>计算基准日（默认今天）</summary>',
+      '    <label class="field">',
+      '      <span class="field-label">从哪天开始算</span>',
+      '      <input class="dateInput" type="date" data-key="baseDate" value="' + esc(state.baseDate || '') + '">',
+      '    </label>',
+      '    <p class="field-note">想按以前某一天复现规划时改这里；生日礼包也按这个区间数。</p>',
+      '  </details>',
+      '</div>'
+    ].join('');
+  }
+  function numberBody(st) {
+    var help = '';
+    if (st.key === 'needFire') {
+      help = '<details class="more"><summary>不会算火？</summary>' +
+        '<p class="field-note">当期已经组好卡：先在 <a href="https://web.resona.cn/tools/pt-calculator" target="_blank" rel="noopener">resona 的 pt-calculator</a> 算好一把多人的 pt，再用「榜线 ÷ 每把 pt × 火量」估算。其他情况按义诊结果或全程火估。</p></details>';
+    }
+    return '<label class="bigfield">' +
+      '<input class="num" type="text" inputmode="numeric" autocomplete="off" data-key="' + st.key + '" value="' + esc(fmtInput(state[st.key])) + '" placeholder="0" aria-label="' + esc(st.title) + '">' +
+      '<span class="suffix">' + esc(st.suffix) + '</span></label>' + help;
+  }
+  function groupBody(st) {
+    return '<div class="field-list">' + st.fields.map(function (f) {
+      return '<label class="field-row">' +
+        '<span class="field-main"><span class="field-label">' + esc(f.label) + '</span>' +
+        (f.note ? '<span class="field-note">' + esc(f.note) + '</span>' : '') + '</span>' +
+        '<span class="field-control"><input class="num" type="text" inputmode="numeric" autocomplete="off" data-key="' + f.key + '" value="' + esc(fmtInput(state[f.key])) + '" placeholder="0" aria-label="' + esc(f.label) + '">' +
+        '<span class="suffix">' + esc(f.suffix) + '</span></span></label>';
+    }).join('') + '</div>';
+  }
+  function choiceBody(st) {
+    var selected = state.choices[st.catKey];
+    return '<div class="options" role="radiogroup" aria-label="' + esc(st.title) + '">' + st.options.map(function (o) {
+      var on = selected === o.id;
+      return '<button type="button" class="option' + (on ? ' selected' : '') + '" role="radio" aria-checked="' + on + '" data-choice="' + st.catKey + ':' + o.id + '">' +
+        '<span class="option-text"><span class="option-label">' + esc(o.label) + '</span><span class="option-note">' + esc(o.note) + '</span></span>' +
+        '<span class="option-mark" aria-hidden="true">✓</span></button>';
+    }).join('') + '</div><p class="tip">点选后自动进入下一步。</p>';
+  }
+  function renderStep() {
+    var st = STEPS[stepIndex];
+    var body = '';
+    if (st.type === 'date') body = dateBody();
+    else if (st.type === 'number') body = numberBody(st);
+    else if (st.type === 'group') body = groupBody(st);
+    else body = choiceBody(st);
+    var skip = (st.type === 'choice' && stepIndex === MONTHLY_START)
+      ? '<button class="skip" type="button" data-action="skipMonthly">月供都按不买，直接看结果</button>' : '';
+    var nextLabel = stepIndex === STEPS.length - 1 ? '看结果' : '下一步';
+    main.innerHTML = [
+      '<section class="screen panel">',
+      '  <p class="eyebrow">' + esc(st.section) + '</p>',
+      '  <h1 class="question">' + esc(st.title) + '</h1>',
+      '  <p class="hint">' + esc(st.hint) + '</p>',
+      body,
+      skip,
+      '  <p class="error" id="stepError" role="alert"' + (errorMsg ? '' : ' hidden') + '>' + esc(errorMsg) + '</p>',
+      '  <div class="actions">',
+      '    <button class="btn btn-ghost" type="button" data-action="back"' + (stepIndex === 0 ? ' disabled' : '') + '>上一步</button>',
+      '    <button class="btn btn-primary" type="button" data-action="next">' + nextLabel + '</button>',
+      '  </div>',
+      (lastResult ? '  <p class="resume"><button class="linkbtn" type="button" data-action="showResult">改完了，直接看结果 →</button></p>' : ''),
+      '</section>'
+    ].join('');
+  }
+
+  // ---------------- validation ----------------
+  function intOrBlank(raw) {
+    if (raw === '' || raw === undefined || raw === null) return { blank: true };
+    if (!/^\d+$/.test(String(raw))) return { bad: true };
+    var n = parseInt(raw, 10);
+    if (!isFinite(n) || n < 0) return { bad: true };
+    return { n: n };
+  }
+  function validateStep(i) {
+    var st = STEPS[i];
+    if (st.type === 'date') {
+      var b = engine.parseISODate(state.baseDate);
+      var e = engine.parseISODate(state.eventDate);
+      if (b === null) return '计算基准日格式不对。';
+      if (e === null) return '请选择目标活动开始日期。';
+      if (e < b) return '活动日期不能早于计算基准日。';
+      return '';
+    }
+    if (st.type === 'number') {
+      var r = intOrBlank(state[st.key]);
+      if (r.blank) return '请填写' + (st.key === 'gap' ? '活动间隔' : '活动所需火量') + '。';
+      if (r.bad) return '只能填 0 或正整数。';
+      return '';
+    }
+    if (st.type === 'group') {
+      for (var j = 0; j < st.fields.length; j++) {
+        var f = st.fields[j];
+        var rr = intOrBlank(state[f.key]);
+        if (rr.bad) return f.label + '只能填 0 或正整数。';
+      }
+      return '';
+    }
+    return '';
+  }
+
+  // ---------------- navigation ----------------
+  function goStep(i) {
+    cancelAdvance();
+    stepIndex = i;
+    errorMsg = '';
+    screen = 'step';
+    renderStep();
+    setChrome();
+    scrollTopNow();
+  }
+  function goNext(fromChoice) {
+    if (screen !== 'step') return;
+    if (!fromChoice) {
+      var err = validateStep(stepIndex);
+      if (err) {
+        errorMsg = err;
+        renderStep();
+        setChrome();
+        return;
+      }
+    }
+    errorMsg = '';
+    if (stepIndex >= STEPS.length - 1) {
+      showResult();
+      return;
+    }
+    stepIndex += 1;
+    renderStep();
+    setChrome();
+    scrollTopNow();
+  }
+  function goHome() {
+    cancelAdvance();
+    screen = 'home';
+    errorMsg = '';
+    renderHome();
+    setChrome();
+    scrollTopNow();
+  }
+  function startBlank() {
+    cancelAdvance();
+    lastResult = null;
+    state = engine.clone(engine.BLANK_STATE);
+    state.baseDate = engine.TODAY_ISO;
+    stepIndex = 0;
+    errorMsg = '';
+    screen = 'step';
+    renderStep();
+    setChrome();
+    scrollTopNow();
+  }
+  function showResult() {
+    var res = engine.calc(state);
+    if (!res.ok) {
+      var bad = null;
+      for (var bi = 0; bi < STEPS.length; bi++) {
+        var be = validateStep(bi);
+        if (be) { bad = { i: bi, err: be }; break; }
+      }
+      if (bad) {
+        stepIndex = bad.i;
+        errorMsg = bad.err;
+        screen = 'step';
+        renderStep();
+        setChrome();
+        scrollTopNow();
+        showToast(bad.err);
+        return;
+      }
+      errorMsg = res.errors[0] || '填写有误，请检查。';
+      showToast(errorMsg);
+      screen = 'step';
+      renderStep();
+      setChrome();
+      return;
+    }
+    lastResult = res;
+    errorMsg = '';
+    screen = 'result';
+    renderResult();
+    setChrome();
+    scrollTopNow();
+  }
+
+  // ---------------- result ----------------
+  function verdictOf(r) {
+    var fireOK = r.checks.fireOK;
+    var topUp = r.paid.extraTopUp;
+    if (topUp > 0) {
+      var subTop;
+      if (r.free.short > 0) {
+        subTop = (fireOK ? '火够；' : '火还差 ' + fmt(r.fire.short) + ' 火；') +
+          '免费水缺口 ' + fmt(r.free.short) + ' 用付费水补完，还差 ' + fmt(topUp) + ' 付费水。';
+      } else {
+        subTop = (fireOK ? '火够；' : '火还差 ' + fmt(r.fire.short) + ' 火；') +
+          '付费水支出超过余额，还差 ' + fmt(topUp) + ' 付费水需要补氪。';
+      }
+      return {
+        warn: true,
+        headline: '还需额外补氪 ' + fmt(topUp) + ' 付费水',
+        sub: subTop
+      };
+    }
+    if (!fireOK) {
+      return {
+        warn: true,
+        headline: '火不够，需要碎水 ' + fmt(r.fire.crystals),
+        sub: r.free.short > 0
+          ? '免费水缺口 ' + fmt(r.free.short) + ' 可以用付费水补，不用额外补氪。'
+          : '免费水够；按原表口径，按 10 水晶/火 折算。'
+      };
+    }
+    if (r.free.short > 0) {
+      return {
+        warn: false,
+        headline: '不用额外补氪，用付费水补缺口',
+        sub: '火够。抽卡后免费水差 ' + fmt(r.free.short) + '，用付费水补完还剩 ' + fmt(r.paid.afterShort) + ' 付费水。'
+      };
+    }
+    return {
+      warn: false,
+      headline: '不用额外补氪，资源够用',
+      sub: '火够，抽卡后免费水还剩 ' + fmt(r.free.balance) + '。'
+    };
+  }
+  function kv(label, value, cls) {
+    return '<div class="kv-row' + (cls ? ' ' + cls : '') + '"><span>' + label + '</span><span>' + value + '</span></div>';
+  }
+  function partsBlock(parts, signed) {
+    var rows = parts.filter(function (p) { return p.value !== 0; });
+    if (!rows.length) return '<p class="empty">没有相关项目。</p>';
+    return '<div class="parts">' + rows.map(function (p) {
+      var v = fmt(p.value);
+      if (p.value > 0 && signed) v = '+' + v;
+      if (p.value < 0) v = '−' + fmt(Math.abs(p.value));
+      return '<div class="parts-row"><span>' + esc(p.label) + '</span><span' + (p.value < 0 ? ' class="neg"' : '') + '>' + v + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function renderResult() {
+    var r = lastResult;
+    if (!r || !r.ok) { goHome(); return; }
+    var v = verdictOf(r);
+    var bdayShort = r.birthdays.map(function (b) { return b.short; });
+
+    var stats = [
+      '<div class="stats">',
+      '  <div class="stat' + (r.fire.short > 0 ? ' warn' : '') + '">',
+      '    <span class="stat-label">活动开始火量</span>',
+      '    <span class="stat-value">' + fmt(r.fire.start) + '</span>',
+      '    <span class="stat-note">需求 ' + fmt(r.fire.need) + ' · ' + (r.fire.short > 0 ? '还差 ' + fmt(r.fire.short) : '余 ' + fmt(r.fire.left)) + '</span>',
+      '  </div>',
+      '  <div class="stat' + (r.free.short > 0 ? ' warn' : '') + '">',
+      '    <span class="stat-label">抽卡后免费水</span>',
+      '    <span class="stat-value">' + fmtSigned(r.free.balance) + '</span>',
+      '    <span class="stat-note">' + (r.free.short > 0 ? '缺口 ' + fmt(r.free.short) + '，用付费水补' : '够用') + '</span>',
+      '  </div>',
+      '  <div class="stat' + (r.paid.extraTopUp > 0 ? ' warn' : '') + '">',
+      '    <span class="stat-label">付费水余额</span>',
+      '    <span class="stat-value">' + fmtSigned(r.paid.balance) + '</span>',
+      '    <span class="stat-note">' + (r.paid.extraTopUp > 0 ? '还需额外补 ' + fmt(r.paid.extraTopUp) : (r.free.short > 0 ? '补完缺口后剩 ' + fmt(r.paid.afterShort) : '可自由支配')) + '</span>',
+      '  </div>',
+      '  <div class="stat">',
+      '    <span class="stat-label">养号花费</span>',
+      '    <span class="stat-value">' + fmt(r.spend.total) + '<small> 元</small></span>',
+      '    <span class="stat-note">月供 + 礼包</span>',
+      '  </div>',
+      '</div>'
+    ].join('');
+
+    function foldCard(title, total, totalWarn, body) {
+      return [
+        '<details class="card fold">',
+        '  <summary><span class="fold-title">' + title + '</span><span class="fold-right"><span class="card-total' + (totalWarn ? ' warn' : '') + '">' + total + '</span><span class="chev" aria-hidden="true">›</span></span></summary>',
+        '  <div class="fold-body">' + body + '</div>',
+        '</details>'
+      ].join('');
+    }
+    var fireCard = foldCard('火量', fmt(r.fire.start) + ' 火', r.fire.short > 0, [
+      '  <div class="kv">',
+      kv('号上当前火量', fmt(r.fire.current)),
+      kv('到活动开始可肝', fmt(r.fire.grind)),
+      kv('官网火罐包', fmt(r.fire.webFire)),
+      kv('火罐礼包', r.fire.packs + ' 包 × 200 = ' + fmt(r.fire.packFire)),
+      kv('活动开始时预计', fmt(r.fire.start), 'sum'),
+      kv('活动所需', fmt(r.fire.need)),
+      kv('剩余 / 缺口', r.fire.short > 0 ? '差 ' + fmt(r.fire.short) : '余 ' + fmt(r.fire.left), r.fire.short > 0 ? 'warn' : ''),
+      kv('需要碎水（10 水晶/火）', fmt(r.fire.crystals), r.fire.crystals > 0 ? 'warn' : ''),
+      '  </div>',
+      '  <details class="sub"><summary>可肝火来源</summary>' + partsBlock(r.fire.parts) + '</details>'
+    ].join(''));
+
+    var pullCard = foldCard('抽卡 &amp; 免费水', fmtSigned(r.free.balance) + ' 水', r.free.short > 0, [
+      '  <div class="kv">',
+      kv('计划抽数', fmt(r.pulls.planned) + ' 抽（' + r.pulls.wells + ' 井）'),
+      kv('绿抽', fmt(r.pulls.greenTotal) + ' 张（现有 ' + fmt(r.pulls.greenCurrent) + ' + 可获 ' + fmt(r.pulls.greenEarned) + '）'),
+      kv('粉票抵扣', fmt(r.pulls.pinkTickets) + ' 张 = ' + fmt(r.pulls.pinkPulls) + ' 抽'),
+      kv('付费十抽抵扣', fmt(r.pulls.paid10Bonus) + ' 抽'),
+      kv('仍需硬抽', fmt(r.pulls.remaining) + ' 抽'),
+      kv('抽卡消耗免费水', fmt(r.pulls.cost)),
+      kv('剩余绿抽', fmt(r.pulls.greenLeft)),
+      kv('当前免费水', fmt(r.free.current), 'sum'),
+      kv('到活动可获得免费水', fmt(r.free.gain)),
+      kv('碎水消耗（水晶）', fmt(r.fire.crystals)),
+      kv('抽卡后免费水结余', fmtSigned(r.free.balance), 'sum' + (r.free.short > 0 ? ' warn' : '')),
+      '  </div>',
+      '  <details class="sub"><summary>免费水来源</summary>' + partsBlock(r.free.parts) + '</details>'
+    ].join(''));
+
+    var paidCard = foldCard('付费水', fmtSigned(r.paid.balance) + ' 水', r.paid.extraTopUp > 0, [
+      '  <div class="kv">',
+      kv('当前付费水', fmt(r.paid.current)),
+      kv('月供净收入 / 支出', fmtSigned(r.paid.net)),
+      kv('付费水余额', fmtSigned(r.paid.balance), 'sum'),
+      kv('用付费水补免费水缺口', r.paid.usedForShort > 0 ? '−' + fmt(r.paid.usedForShort) : '0'),
+      kv('补完后付费水余额', fmt(r.paid.afterShort)),
+      kv('还需额外补氪付费水', fmt(r.paid.extraTopUp), r.paid.extraTopUp > 0 ? 'warn' : ''),
+      '  </div>',
+      '  <details class="sub"><summary>付费水收支</summary>' + partsBlock(r.paid.parts, true) + '</details>'
+    ].join(''));
+
+    var spendRows = r.spend.parts.filter(function (p) { return p.value !== 0; }).map(function (p) {
+      return kv(esc(p.label), fmt(p.value) + ' 元');
+    }).join('');
+    var spendCard = foldCard('养号花费', fmt(r.spend.total) + ' 元', false, [
+      '  <div class="kv">',
+      spendRows || kv('月供 / 礼包', '0 元'),
+      kv('合计', fmt(r.spend.total) + ' 元', 'sum'),
+      '  </div>',
+      '  <p class="fine">只算月供和礼包，不含额外补氪的付费水（按实际买的付费水礼包另算）。</p>'
+    ].join(''));
+
+    main.innerHTML = [
+      '<section class="screen result">',
+      '  <p class="eyebrow">结果</p>',
+      '  <h1 class="verdict' + (v.warn ? ' warn' : '') + '">' + esc(v.headline) + '</h1>',
+      '  <p class="meta">' + esc(r.inputs.baseDate) + ' → ' + esc(r.inputs.eventDate) + ' · ' + r.period.months + ' 个月 / ' + r.period.weeks + ' 周 / ' + r.period.days + ' 天</p>',
+      '  <p class="lede small">' + esc(v.sub) + '</p>',
+      '  <div class="quicklinks">',
+      '    <button class="linkbtn" type="button" data-goto="0">改活动</button>',
+      '    <button class="linkbtn" type="button" data-goto="' + CARD_RES_STEP + '">改账号资源</button>',
+      '    <button class="linkbtn" type="button" data-goto="' + MONTHLY_START + '">改月供</button>',
+      '  </div>',
+      stats,
+      fireCard,
+      pullCard,
+      paidCard,
+      spendCard,
+      '  <p class="note-line">期间生日 ' + r.birthdays.length + ' 个' + (bdayShort.length ? '：' + esc(bdayShort.join('、')) : '') + '</p>',
+      '  <div class="actions result-actions">',
+      '    <button class="btn btn-ghost" type="button" data-action="home">重新开始</button>',
+      '    <button class="btn btn-primary" type="button" data-action="copy">复制结果</button>',
+      '  </div>',
+      '</section>'
+    ].join('');
+  }
+
+  function resultText() {
+    var r = lastResult;
+    if (!r || !r.ok) return '';
+    var v = verdictOf(r);
+    var lines = [];
+    lines.push('PJSK 资源规划（' + r.inputs.baseDate + ' → ' + r.inputs.eventDate + '）');
+    lines.push(v.headline);
+    lines.push(v.sub);
+    lines.push('活动开始火量：' + fmt(r.fire.start) + '（需求 ' + fmt(r.fire.need) + '，' + (r.fire.short > 0 ? '差 ' + fmt(r.fire.short) : '余 ' + fmt(r.fire.left)) + '）');
+    lines.push('抽卡后免费水：' + fmtSigned(r.free.balance) + (r.free.short > 0 ? '（缺口 ' + fmt(r.free.short) + '）' : ''));
+    lines.push('付费水余额：' + fmtSigned(r.paid.balance) + '；补完缺口后 ' + fmt(r.paid.afterShort) + '；还需额外补氪 ' + fmt(r.paid.extraTopUp));
+    lines.push('养号花费：' + fmt(r.spend.total) + ' 元');
+    lines.push('抽卡 ' + fmt(r.pulls.planned) + ' 抽：绿抽 ' + fmt(r.pulls.greenTotal) + ' 张、粉票 ' + fmt(r.pulls.pinkTickets) + ' 张、付费十抽 +' + fmt(r.pulls.paid10Bonus) + '，仍需 ' + fmt(r.pulls.remaining) + ' 抽 = ' + fmt(r.pulls.cost) + ' 免费水');
+    lines.push('免费水：当前 ' + fmt(r.free.current) + ' + 可获得 ' + fmt(r.free.gain) + ' − 抽卡 ' + fmt(r.pulls.cost) + ' − 碎水 ' + fmt(r.fire.crystals) + ' = ' + fmtSigned(r.free.balance));
+    lines.push('期间生日 ' + r.birthdays.length + ' 个' + (r.birthdays.length ? '：' + r.birthdays.map(function (b) { return b.short; }).join('、') : ''));
+    return lines.join('\n');
+  }
+  function copyFallback(text) {
+    var old = document.getElementById('copyOverlay');
+    if (old) old.remove();
+    var wrap = document.createElement('div');
+    wrap.id = 'copyOverlay';
+    wrap.className = 'copy-overlay';
+    wrap.innerHTML = '<div class="copy-box" role="dialog" aria-modal="true" aria-label="复制结果">' +
+      '<p class="copy-title">自动复制没成功，长按 / 全选下面这段再复制：</p>' +
+      '<textarea class="copy-area" readonly></textarea>' +
+      '<div class="copy-actions"><button class="btn btn-primary" type="button" data-action="closeCopy">好了</button></div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    var ta = wrap.querySelector('textarea');
+    ta.value = text;
+    setTimeout(function () { ta.focus(); ta.select(); }, 30);
+    wrap.addEventListener('click', function (e) {
+      if (e.target === wrap || e.target.closest('[data-action="closeCopy"]')) wrap.remove();
+    });
+    wrap.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') wrap.remove();
+    });
+  }
+  function copyResult() {
+    var text = resultText();
+    if (!text) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { showToast('已复制结果'); }, function () { copyFallback(text); });
+    } else {
+      copyFallback(text);
+    }
+  }
+
+  // ---------------- events ----------------
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    var choiceEl = t.closest('[data-choice]');
+    if (choiceEl) {
+      if (advanceTimer || Date.now() < lockUntil) return;
+      var parts = choiceEl.dataset.choice.split(':');
+      state.choices[parts[0]] = parts[1];
+      errorMsg = '';
+      renderStep();
+      cancelAdvance();
+      advanceTimer = setTimeout(function () {
+        advanceTimer = null;
+        lockUntil = Date.now() + 220;
+        if (screen === 'step') goNext(true);
+      }, 170);
+      return;
+    }
+    var gotoEl = t.closest('[data-goto]');
+    if (gotoEl) {
+      var gi = parseInt(gotoEl.dataset.goto, 10);
+      if (!isNaN(gi) && STEPS[gi]) goStep(gi);
+      return;
+    }
+    var actEl = t.closest('[data-action]');
+    if (!actEl) return;
+    var act = actEl.dataset.action;
+    if (act === 'startBlank' || act === 'clear') startBlank();
+    else if (act === 'startSample') {
+      cancelAdvance();
+      state = engine.clone(engine.SHEET_SAMPLE);
+      state.baseDate = engine.TODAY_ISO;
+      showResult();
+    }
+    else if (act === 'home') goHome();
+    else if (act === 'back') {
+      cancelAdvance();
+      if (stepIndex > 0) goStep(stepIndex - 1); else scrollTopNow();
+    }
+    else if (act === 'next') { cancelAdvance(); goNext(false); }
+    else if (act === 'showResult') { cancelAdvance(); showResult(); }
+    else if (act === 'skipMonthly') {
+      cancelAdvance();
+      state.choices = engine.clone(engine.NONE_CHOICES);
+      showResult();
+    }
+    else if (act === 'copy') copyResult();
+  });
+
+  main.addEventListener('input', function (e) {
+    var el = e.target.closest('[data-key]');
+    if (!el) return;
+    var key = el.dataset.key;
+    if (el.classList.contains('num')) {
+      var digits = el.value.replace(/[^\d]/g, '');
+      if (el.value !== digits) el.value = digits;
+      state[key] = digits === '' ? '' : String(parseInt(digits, 10));
+    } else if (el.type === 'date') {
+      state[key] = el.value;
+      updatePreview();
+    }
+    clearError();
+  });
+  main.addEventListener('change', function (e) {
+    var el = e.target.closest('input[type="date"][data-key]');
+    if (!el) return;
+    state[el.dataset.key] = el.value;
+    updatePreview();
+    clearError();
+  });
+  main.addEventListener('focusin', function (e) {
+    var el = e.target.closest('input.num');
+    if (el) el.value = el.value.replace(/,/g, '');
+  });
+  main.addEventListener('focusout', function (e) {
+    var el = e.target.closest('input.num');
+    if (!el) return;
+    var key = el.dataset.key;
+    var digits = el.value.replace(/[^\d]/g, '');
+    if (digits === '') {
+      if (key === 'gap' || key === 'needFire') {
+        state[key] = '';
+        el.value = '';
+      } else {
+        state[key] = '0';
+        el.value = '0';
+      }
+    } else {
+      var n = parseInt(digits, 10);
+      state[key] = String(n);
+      el.value = fmt(n);
+    }
+    updatePreview();
+  });
+  main.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || !e.target.matches('input')) return;
+    e.preventDefault();
+    if (e.target.matches('input.num')) e.target.blur();
+    cancelAdvance();
+    goNext(false);
+  });
+
+  // ---------------- init ----------------
+  renderHome();
+  setChrome();
+})();
