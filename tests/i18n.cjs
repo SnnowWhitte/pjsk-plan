@@ -6,6 +6,7 @@ const root = path.join(__dirname, '..');
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const engine = fs.readFileSync(path.join(root, 'engine.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const feedback = fs.readFileSync(path.join(root, 'feedback.js'), 'utf8');
 
 const keys = new Set();
 function add(s) { if (s) keys.add(s); }
@@ -18,6 +19,10 @@ while ((m = litRe.exec(app))) {
   if (cjk(s)) add(s);
 }
 while ((m = litRe.exec(engine))) {
+  const s = m[1].replace(/\\'/g, "'");
+  if (cjk(s)) add(s);
+}
+while ((m = litRe.exec(feedback))) {
   const s = m[1].replace(/\\'/g, "'");
   if (cjk(s)) add(s);
 }

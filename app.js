@@ -676,6 +676,9 @@
       langSelect.setAttribute('aria-label', T('语言'));
     }
     I18N.applyStatic(lang);
+    try {
+      document.dispatchEvent(new CustomEvent('pjsk-langchange', { detail: lang }));
+    } catch (e) { /* ignore */ }
     buildSteps();
     errorMsg = '';
     if (screen === 'home') renderHome();

@@ -56,6 +56,7 @@ python3 -m http.server 8787 --bind 127.0.0.1
 | `index.html` | 页面骨架、页脚口径说明 |
 | `i18n.js` | 语言列表、语言检测 / 记忆、静态文案替换 |
 | `i18n/` | 4 份翻译词典（`zh-TW.js` / `ja.js` / `en.js` / `ko.js`），以中文原文为 key |
+| `feedback.js` / `feedback-config.js` | 页面右下角常驻的「问题反馈」弹窗；配置里的地址为空时不显示 |
 | `styles.css` | 样式（浅紫底 + 单一紫色强调，手机 / 平板自适应） |
 | `engine.js` | 纯计算引擎：29 个月供选项、26 位角色生日、收入 / 火量 / 抽卡 / 花费公式 |
 | `app.js` | 分步向导：一屏一题、校验、结果页、复制结果 |
@@ -89,6 +90,18 @@ python3 -m http.server 8787 --bind 127.0.0.1
 
 - 选项表里「烤森月卡 9 体力」仍没有参与公式（原表也没用到），这次没有动。
 - 原来固定写的「烤森通行证 500 火/月」已改为跟随通行证选项（我的世界通行证 / 通行证组合 才有）。
+
+## 反馈
+
+页面右下角常驻「问题反馈」按钮（首页、任意步骤、结果页都能点开）：写问题描述、可选联系方式、可附图片/录屏（jpg/png/gif/webp/avif/mp4/mov/webm，最多 5 个、单个 25 MB）。提交时会自动带上当前页面、步骤号、问题标题、语言和网址。
+
+反馈提交到自建服务 `pjsk-plan-feedback/`（跑在 MacBot 上，Python 标准库，无第三方依赖）：
+
+- 公开接口只看得到自己的提交结果；全部反馈与附件要管理员登录后台 `https://<反馈服务地址>/admin`，未登录接口一律 401。
+- 管理员密码存在 MacBot 的 `config.json` 里（PBKDF2 哈希，不存明文），12 小时登录 token 用 HMAC 签名。
+- 反馈存在 MacBot 的 `C:\bot\pjsk-feedback\data\`，图片/录屏在同目录 `media/` 下。
+- 公网地址通过 cloudflared 临时隧道 + GitHub 部署密钥自动同步到 `feedback-config.js`；地址变了会自动更新并 push。
+- 想改管理员密码：在 MacBot 的 `C:\bot\pjsk-feedback` 下运行 `python.exe server.py set-password 新密码`，然后重启服务。
 
 ## 测试
 
