@@ -100,7 +100,7 @@ python3 -m http.server 8787 --bind 127.0.0.1
 - 公开接口只看得到自己的提交结果；全部反馈与附件要管理员登录后台 `https://<反馈服务地址>/admin`，未登录接口一律 401。
 - 管理员密码存在 MacBot 的 `config.json` 里（PBKDF2 哈希，不存明文），12 小时登录 token 用 HMAC 签名。
 - 反馈存在 MacBot 的 `C:\bot\pjsk-feedback\data\`，图片/录屏在同目录 `media/` 下。
-- 公网地址通过 ngrok 免费隧道 + GitHub 部署密钥自动同步到 `feedback-config.js`；地址变了会自动更新并 push。
+- 公网地址通过 cloudflared 临时隧道 + GitHub 部署密钥自动同步到 `feedback-config.js`；地址变了会自动更新并 push（Cloudflare 偶尔限流 429 时会自动重试，恢复后同步）。
 - 想改管理员密码：在 MacBot 的 `C:\bot\pjsk-feedback` 下运行 `python.exe server.py set-password 新密码`，然后重启服务。
 
 ## 测试
