@@ -1,46 +1,65 @@
 (function () {
   'use strict';
 
+  var I18N = window.PJSK_I18N;
+  var lang = I18N ? I18N.detectLang() : 'zh-CN';
+
+  function T(s, vars) {
+    var out = I18N ? I18N.translate(lang, s) : s;
+    if (vars) {
+      out = out.replace(/\{(\w+)\}/g, function (m, k) {
+        return vars[k] != null ? vars[k] : m;
+      });
+    }
+    return out;
+  }
+
   var engine = window.PJSKPlan;
   if (!engine) {
     var m = document.getElementById('main');
-    if (m) m.textContent = '计算引擎没有加载成功，请刷新页面。';
+    if (m) m.textContent = T('计算引擎没有加载成功，请刷新页面。');
     return;
   }
 
   // ---------------- steps ----------------
-  var STEPS = [
-    { type: 'date', section: '活动', title: '目标活动哪天开始？', hint: '填活动开始日期。所有收入都算到这一天（含当天）。不懂日期可以找会用 bot 的人帮忙查。', easy: '实在不会，日期直接填一年后。', key: 'eventDate' },
-    { type: 'number', section: '活动', title: '离目标活动还有几期？', hint: '目标活动编号 − 当前活动编号。比如现在 187 期、目标 207 期，就填 20。', easy: '不知道的话，选下面的「不知道」。', key: 'gap', suffix: '期' },
-    { type: 'number', section: '活动', title: '这次活动需要多少火？', hint: '义诊结果，或者按全程火自己估的数。', key: 'needFire', suffix: '火' },
-    {
-      type: 'group', section: '账号', title: '号上现在有多少火？', hint: '大火罐 1 个 = 10 火；非火罐体力按你数好的填。',
-      fields: [
-        { key: 'bigCan', label: '大火罐', suffix: '个', note: '1 个 = 10 火' },
-        { key: 'smallCan', label: '小火罐', suffix: '个' },
-        { key: 'stamina', label: '非火罐体力', suffix: '火' }
-      ]
-    },
-    {
-      type: 'group', section: '账号', title: '号上现在有多少水、券？', hint: '免费水 = 抽卡页面总水量 − 付费水。',
-      fields: [
-        { key: 'freeWater', label: '免费水', suffix: '水' },
-        { key: 'paidWater', label: '付费水', suffix: '水' },
-        { key: 'pink', label: '粉票', suffix: '张' },
-        { key: 'green', label: '绿抽', suffix: '抽' },
-        { key: 'pulls', label: '这次计划抽多少', suffix: '抽', note: '本池想下的总抽数' }
-      ]
-    }
-  ];
-  engine.CATEGORIES.forEach(function (cat) {
-    STEPS.push({
-      type: 'choice', section: '月供', title: cat.title, hint: cat.hint,
-      catKey: cat.key, options: cat.options
+  var STEPS = [];
+  function buildSteps() {
+    STEPS = [
+      { type: 'date', section: T('活动'), title: T('目标活动哪天开始？'), hint: T('填活动开始日期。所有收入都算到这一天（含当天）。不懂日期可以找会用 bot 的人帮忙查。'), easy: T('实在不会，日期直接填一年后。'), key: 'eventDate' },
+      { type: 'number', section: T('活动'), title: T('离目标活动还有几期？'), hint: T('目标活动编号 − 当前活动编号。比如现在 187 期、目标 207 期，就填 20。'), easy: T('不知道的话，选下面的「不知道」。'), key: 'gap', suffix: T('期') },
+      { type: 'number', section: T('活动'), title: T('这次活动需要多少火？'), hint: T('义诊结果，或者按全程火自己估的数。'), key: 'needFire', suffix: T('火') },
+      {
+        type: 'group', section: T('账号'), title: T('号上现在有多少火？'), hint: T('大火罐 1 个 = 10 火；非火罐体力按你数好的填。'),
+        fields: [
+          { key: 'bigCan', label: T('大火罐'), suffix: T('个'), note: T('1 个 = 10 火') },
+          { key: 'smallCan', label: T('小火罐'), suffix: T('个') },
+          { key: 'stamina', label: T('非火罐体力'), suffix: T('火') }
+        ]
+      },
+      {
+        type: 'group', section: T('账号'), title: T('号上现在有多少水、券？'), hint: T('免费水 = 抽卡页面总水量 − 付费水。'),
+        fields: [
+          { key: 'freeWater', label: T('免费水'), suffix: T('水') },
+          { key: 'paidWater', label: T('付费水'), suffix: T('水') },
+          { key: 'pink', label: T('粉票'), suffix: T('张') },
+          { key: 'green', label: T('绿抽'), suffix: T('抽') },
+          { key: 'pulls', label: T('这次计划抽多少'), suffix: T('抽'), note: T('本池想下的总抽数') }
+        ]
+      }
+    ];
+    engine.CATEGORIES.forEach(function (cat) {
+      STEPS.push({
+        type: 'choice', section: T('月供'), title: T(cat.title), hint: T(cat.hint),
+        catKey: cat.key,
+        options: cat.options.map(function (o) {
+          return { id: o.id, label: T(o.label), note: T(o.note) };
+        })
+      });
     });
-  });
+  }
   var MONTHLY_START = 5;
   var CARD_RES_STEP = 4;
-  var TOTAL = STEPS.length + 1; // 14 steps + result
+  var TOTAL = 0;
 
   // ---------------- state ----------------
   var state = engine.clone(engine.SHEET_SAMPLE);
@@ -58,6 +77,7 @@
   var progress = document.getElementById('progress');
   var progressFill = document.getElementById('progressFill');
   var toastEl = document.getElementById('toast');
+  var langSelect = document.getElementById('langSelect');
   var toastTimer = null;
 
   // ---------------- utilities ----------------
@@ -69,7 +89,7 @@
   function fmt(n) {
     var x = Number(n);
     if (!isFinite(x)) x = 0;
-    return x.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+    return x.toLocaleString(I18N ? I18N.localeOf(lang) : 'zh-CN', { maximumFractionDigits: 0 });
   }
   function fmtSigned(n) {
     var x = Number(n) || 0;
@@ -102,7 +122,7 @@
     if (!isHome) {
       var pct = screen === 'result' ? 100 : Math.round((stepIndex + 1) / TOTAL * 100);
       progressFill.style.width = pct + '%';
-      stepCount.textContent = screen === 'result' ? '结果' : (stepIndex + 1) + ' / ' + TOTAL;
+      stepCount.textContent = screen === 'result' ? T('结果') : (stepIndex + 1) + ' / ' + TOTAL;
     }
   }
   function scrollTopNow() {
@@ -123,7 +143,7 @@
     return out.getUTCFullYear() + '-' + String(out.getUTCMonth() + 1).padStart(2, '0') + '-' + String(out.getUTCDate()).padStart(2, '0');
   }
   function botNote() {
-    return '<p class="tip bot-note">活动可以用 bot 来查看，本网站不提供 bot。</p>';
+    return '<p class="tip bot-note">' + esc(T('活动可以用 bot 来查看，本网站不提供 bot。')) + '</p>';
   }
   function syncGapUnknownUI() {
     var btn = main.querySelector('[data-action="gapUnknown"]');
@@ -144,18 +164,18 @@
       '      <p class="byline">by SnnowWhitte</p>',
       '    </div>',
       '  </div>',
-      '  <h1>PJSK冲榜资源规划</h1>',
-      '  <p class="lede">算到目标活动开始前：够不够火、抽完还能剩多少水、要花多少钱。</p>',
+      '  <h1>' + esc(T('PJSK冲榜资源规划')) + '</h1>',
+      '  <p class="lede">' + esc(T('算到目标活动开始前：够不够火、抽完还能剩多少水、要花多少钱。')) + '</p>',
       '  <div class="landing-actions">',
-      '    <button class="btn btn-primary btn-lg" type="button" data-action="startBlank">开始填写</button>',
-      '    <button class="btn btn-secondary btn-lg" type="button" data-action="startSample">看示例结果</button>',
+      '    <button class="btn btn-primary btn-lg" type="button" data-action="startBlank">' + esc(T('开始填写')) + '</button>',
+      '    <button class="btn btn-secondary btn-lg" type="button" data-action="startSample">' + esc(T('看示例结果')) + '</button>',
       '  </div>',
-      '  <p class="notice">如果会做mfy名片请联系<strong>2847223426</strong>，有偿找人做名片</p>',
+      '  <p class="notice">' + T('如果会做mfy名片请联系{qq}，有偿找人做名片', { qq: '<strong>2847223426</strong>' }) + '</p>',
       '  <ul class="points">',
-      '    <li>月供、免费水、付费水、火量、抽卡一起算</li>',
-      '    <li>一屏一个问题，点选后自动下一步</li>',
-      '    <li>示例数据取自原表当前填法，随时可改</li>',
-      '    <li>数据只在本机计算，不上传</li>',
+      '    <li>' + esc(T('月供、免费水、付费水、火量、抽卡一起算')) + '</li>',
+      '    <li>' + esc(T('一屏一个问题，点选后自动下一步')) + '</li>',
+      '    <li>' + esc(T('示例数据取自原表当前填法，随时可改')) + '</li>',
+      '    <li>' + esc(T('数据只在本机计算，不上传')) + '</li>',
       '  </ul>',
       '</section>'
     ].join('');
@@ -163,14 +183,16 @@
 
   // ---------------- step rendering ----------------
   function datePreviewText() {
-    if (state.gap === 'unknown') return '目标活动编号为「不知道」：日期按一年后估算，这里不用填日期。';
+    if (state.gap === 'unknown') return T('目标活动编号为「不知道」：日期按一年后估算，这里不用填日期。');
     var b = engine.parseISODate(state.baseDate);
     var e = engine.parseISODate(state.eventDate);
     if (b === null || e === null) return '';
-    if (e < b) return '活动日期不能早于基准日。';
+    if (e < b) return T('活动日期不能早于基准日。');
     var p = engine.period(b, e);
     var n = engine.birthdaysBetween(b, e).length;
-    return '距活动开始 ' + fmt(p.days) + ' 天 · ' + p.weeks + ' 周 · ' + p.months + ' 个月 · 期间生日 ' + n + ' 个';
+    return T('距活动开始 {days} 天 · {weeks} 周 · {months} 个月 · 期间生日 {n} 个', {
+      days: fmt(p.days), weeks: p.weeks, months: p.months, n: n
+    });
   }
   function updatePreview() {
     var el = document.getElementById('datePreview');
@@ -182,20 +204,20 @@
     return [
       '<div class="date-wrap">',
       '  <label class="field">',
-      '    <span class="field-label">活动开始日期</span>',
+      '    <span class="field-label">' + esc(T('活动开始日期')) + '</span>',
       '    <input class="dateInput" type="date" data-key="eventDate" value="' + esc(state.eventDate || '') + '"' + (unknownTarget ? ' disabled' : '') + '>',
       '  </label>',
       '  <p class="preview" id="datePreview">' + esc(datePreviewText()) + '</p>',
       unknownTarget
-        ? '  <p class="tip">目标活动编号已选「不知道」，日期按一年后估算。 <button class="linkbtn" type="button" data-action="clearGapUnknown">改回填写活动编号</button></p>'
-        : '  <p class="date-helper"><button class="easy-choice" type="button" data-action="dateOneYear">不知道日期？直接填一年后</button></p>',
+        ? '  <p class="tip">' + esc(T('目标活动编号已选「不知道」，日期按一年后估算。')) + ' <button class="linkbtn" type="button" data-action="clearGapUnknown">' + esc(T('改回填写活动编号')) + '</button></p>'
+        : '  <p class="date-helper"><button class="easy-choice" type="button" data-action="dateOneYear">' + esc(T('不知道日期？直接填一年后')) + '</button></p>',
       '  <details class="more"' + open + '>',
-      '    <summary>计算基准日（默认今天）</summary>',
+      '    <summary>' + esc(T('计算基准日（默认今天）')) + '</summary>',
       '    <label class="field">',
-      '      <span class="field-label">从哪天开始算</span>',
+      '      <span class="field-label">' + esc(T('从哪天开始算')) + '</span>',
       '      <input class="dateInput" type="date" data-key="baseDate" value="' + esc(state.baseDate || '') + '">',
       '    </label>',
-      '    <p class="field-note">想按以前某一天复现规划时改这里；生日礼包也按这个区间数。</p>',
+      '    <p class="field-note">' + esc(T('想按以前某一天复现规划时改这里；生日礼包也按这个区间数。')) + '</p>',
       '  </details>',
       botNote(),
       '</div>'
@@ -204,18 +226,19 @@
   function numberBody(st) {
     var help = '';
     if (st.key === 'needFire') {
-      help = '<details class="more"><summary>不会算火？</summary>' +
-        '<p class="field-note">当期已经组好卡：先在 <a href="https://web.resona.cn/tools/pt-calculator" target="_blank" rel="noopener">resona 的 pt-calculator</a> 算好一把多人的 pt，再用「榜线 ÷ 每把 pt × 火量」估算。其他情况按义诊结果或全程火估。</p></details>';
-      if (state.gap === 'unknown') help += '<p class="tip">目标活动编号选了「不知道」时，这里可以填 0，只看攒水和抽卡。</p>';
+      var link = '<a href="https://web.resona.cn/tools/pt-calculator" target="_blank" rel="noopener">' + esc(T('resona 的 pt-calculator')) + '</a>';
+      help = '<details class="more"><summary>' + esc(T('不会算火？')) + '</summary>' +
+        '<p class="field-note">' + T('当期已经组好卡：先在 {link} 算好一把多人的 pt，再用「榜线 ÷ 每把 pt × 火量」估算。其他情况按义诊结果或全程火估。', { link: link }) + '</p></details>';
+      if (state.gap === 'unknown') help += '<p class="tip">' + esc(T('目标活动编号选了「不知道」时，这里可以填 0，只看攒水和抽卡。')) + '</p>';
     }
     var unknownGap = st.key === 'gap' && state.gap === 'unknown';
     var value = unknownGap ? '' : fmtInput(state[st.key]);
-    var placeholder = unknownGap ? '不知道' : '0';
+    var placeholder = unknownGap ? T('不知道') : '0';
     if (st.key === 'gap') {
       help += '<div class="options gap-options">' +
         '<button type="button" class="option option-easy' + (unknownGap ? ' selected' : '') + '" role="radio" aria-checked="' + (unknownGap ? 'true' : 'false') + '" data-action="gapUnknown">' +
-        '<span class="option-text"><span class="option-label">不知道目标活动编号</span>' +
-        '<span class="option-note">跳过编号；日期按一年后估算，活动间隔相关收益不计</span></span>' +
+        '<span class="option-text"><span class="option-label">' + esc(T('不知道目标活动编号')) + '</span>' +
+        '<span class="option-note">' + esc(T('跳过编号；日期按一年后估算，活动间隔相关收益不计')) + '</span></span>' +
         '<span class="option-mark" aria-hidden="true">✓</span></button>' +
         '</div>' + botNote();
     }
@@ -239,12 +262,12 @@
       return '<button type="button" class="option' + (on ? ' selected' : '') + '" role="radio" aria-checked="' + on + '" data-choice="' + st.catKey + ':' + o.id + '">' +
         '<span class="option-text"><span class="option-label">' + esc(o.label) + '</span><span class="option-note">' + esc(o.note) + '</span></span>' +
         '<span class="option-mark" aria-hidden="true">✓</span></button>';
-    }).join('') + '</div><p class="tip">点选后自动进入下一步。</p>';
+    }).join('') + '</div><p class="tip">' + esc(T('点选后自动进入下一步。')) + '</p>';
   }
   function renderStep() {
     var st = STEPS[stepIndex];
     var hintText = st.hint;
-    if (st.type === 'date' && state.gap === 'unknown') hintText = '目标活动编号选了「不知道」：日期不参与计算，会按基准日一年后估算。';
+    if (st.type === 'date' && state.gap === 'unknown') hintText = T('目标活动编号选了「不知道」：日期不参与计算，会按基准日一年后估算。');
     var easyText = (st.type === 'date' && state.gap === 'unknown') ? '' : (st.easy || '');
     var body = '';
     if (st.type === 'date') body = dateBody();
@@ -252,8 +275,8 @@
     else if (st.type === 'group') body = groupBody(st);
     else body = choiceBody(st);
     var skip = (st.type === 'choice' && stepIndex === MONTHLY_START)
-      ? '<p class="easy-row"><button class="easy-choice" type="button" data-action="skipMonthly">月供都按不买，直接看结果</button></p>' : '';
-    var nextLabel = stepIndex === STEPS.length - 1 ? '看结果' : '下一步';
+      ? '<p class="easy-row"><button class="easy-choice" type="button" data-action="skipMonthly">' + esc(T('月供都按不买，直接看结果')) + '</button></p>' : '';
+    var nextLabel = stepIndex === STEPS.length - 1 ? T('看结果') : T('下一步');
     main.innerHTML = [
       '<section class="screen panel">',
       '  <p class="eyebrow">' + esc(st.section) + '</p>',
@@ -264,10 +287,10 @@
       skip,
       '  <p class="error" id="stepError" role="alert"' + (errorMsg ? '' : ' hidden') + '>' + esc(errorMsg) + '</p>',
       '  <div class="actions">',
-      '    <button class="btn btn-ghost" type="button" data-action="back"' + (stepIndex === 0 ? ' disabled' : '') + '>上一步</button>',
-      '    <button class="btn btn-primary" type="button" data-action="next">' + nextLabel + '</button>',
+      '    <button class="btn btn-ghost" type="button" data-action="back"' + (stepIndex === 0 ? ' disabled' : '') + '>' + esc(T('上一步')) + '</button>',
+      '    <button class="btn btn-primary" type="button" data-action="next">' + esc(nextLabel) + '</button>',
       '  </div>',
-      (lastResult ? '  <p class="resume"><button class="easy-choice" type="button" data-action="showResult">改完了，直接看结果 →</button></p>' : ''),
+      (lastResult ? '  <p class="resume"><button class="easy-choice" type="button" data-action="showResult">' + esc(T('改完了，直接看结果 →')) + '</button></p>' : ''),
       '</section>'
     ].join('');
   }
@@ -284,25 +307,25 @@
     var st = STEPS[i];
     if (st.type === 'date') {
       var b = engine.parseISODate(state.baseDate);
-      if (b === null) return '计算基准日格式不对。';
+      if (b === null) return T('计算基准日格式不对。');
       if (state.gap === 'unknown') return '';
       var e = engine.parseISODate(state.eventDate);
-      if (e === null) return '请选择目标活动开始日期。';
-      if (e < b) return '活动日期不能早于计算基准日。';
+      if (e === null) return T('请选择目标活动开始日期。');
+      if (e < b) return T('活动日期不能早于计算基准日。');
       return '';
     }
     if (st.type === 'number') {
       if (st.key === 'gap' && state.gap === 'unknown') return '';
       var r = intOrBlank(state[st.key]);
-      if (r.blank) return '请填写' + (st.key === 'gap' ? '活动间隔' : '活动所需火量') + '。';
-      if (r.bad) return '只能填 0 或正整数。';
+      if (r.blank) return T('请填写{label}。', { label: T(st.key === 'gap' ? '活动间隔' : '活动所需火量') });
+      if (r.bad) return T('只能填 0 或正整数。');
       return '';
     }
     if (st.type === 'group') {
       for (var j = 0; j < st.fields.length; j++) {
         var f = st.fields[j];
         var rr = intOrBlank(state[f.key]);
-        if (rr.bad) return f.label + '只能填 0 或正整数。';
+        if (rr.bad) return T('{label}只能填 0 或正整数。', { label: f.label });
       }
       return '';
     }
@@ -378,7 +401,7 @@
         showToast(bad.err);
         return;
       }
-      errorMsg = res.errors[0] || '填写有误，请检查。';
+      errorMsg = T('填写有误，请检查。');
       showToast(errorMsg);
       screen = 'step';
       renderStep();
@@ -400,38 +423,38 @@
     if (topUp > 0) {
       var subTop;
       if (r.free.short > 0) {
-        subTop = (fireOK ? '火够；' : '火还差 ' + fmt(r.fire.short) + ' 火；') +
-          '免费水缺口 ' + fmt(r.free.short) + ' 用付费水补完，还差 ' + fmt(topUp) + ' 付费水。';
+        subTop = (fireOK ? T('火够；') : T('火还差 {n} 火；', { n: fmt(r.fire.short) })) +
+          T('免费水缺口 {n} 用付费水补完，还差 {m} 付费水。', { n: fmt(r.free.short), m: fmt(topUp) });
       } else {
-        subTop = (fireOK ? '火够；' : '火还差 ' + fmt(r.fire.short) + ' 火；') +
-          '付费水支出超过余额，还差 ' + fmt(topUp) + ' 付费水需要补氪。';
+        subTop = (fireOK ? T('火够；') : T('火还差 {n} 火；', { n: fmt(r.fire.short) })) +
+          T('付费水支出超过余额，还差 {m} 付费水需要补氪。', { m: fmt(topUp) });
       }
       return {
         warn: true,
-        headline: '还需额外补氪 ' + fmt(topUp) + ' 付费水',
+        headline: T('还需额外补氪 {n} 付费水', { n: fmt(topUp) }),
         sub: subTop
       };
     }
     if (!fireOK) {
       return {
         warn: true,
-        headline: '火不够，需要碎水 ' + fmt(r.fire.crystals),
+        headline: T('火不够，需要碎水 {n}', { n: fmt(r.fire.crystals) }),
         sub: r.free.short > 0
-          ? '免费水缺口 ' + fmt(r.free.short) + ' 可以用付费水补，不用额外补氪。'
-          : '免费水够；按原表口径，按 10 水晶/火 折算。'
+          ? T('免费水缺口 {n} 可以用付费水补，不用额外补氪。', { n: fmt(r.free.short) })
+          : T('免费水够；按原表口径，按 10 水晶/火 折算。')
       };
     }
     if (r.free.short > 0) {
       return {
         warn: false,
-        headline: '不用额外补氪，用付费水补缺口',
-        sub: '火够。抽卡后免费水差 ' + fmt(r.free.short) + '，用付费水补完还剩 ' + fmt(r.paid.afterShort) + ' 付费水。'
+        headline: T('不用额外补氪，用付费水补缺口'),
+        sub: T('火够。抽卡后免费水差 {n}，用付费水补完还剩 {m} 付费水。', { n: fmt(r.free.short), m: fmt(r.paid.afterShort) })
       };
     }
     return {
       warn: false,
-      headline: '不用额外补氪，资源够用',
-      sub: '火够，抽卡后免费水还剩 ' + fmt(r.free.balance) + '。'
+      headline: T('不用额外补氪，资源够用'),
+      sub: T('火够，抽卡后免费水还剩 {n}。', { n: fmt(r.free.balance) })
     };
   }
   function kv(label, value, cls) {
@@ -439,46 +462,51 @@
   }
   function partsBlock(parts, signed) {
     var rows = parts.filter(function (p) { return p.value !== 0; });
-    if (!rows.length) return '<p class="empty">没有相关项目。</p>';
+    if (!rows.length) return '<p class="empty">' + esc(T('没有相关项目。')) + '</p>';
     return '<div class="parts">' + rows.map(function (p) {
       var v = fmt(p.value);
       if (p.value > 0 && signed) v = '+' + v;
       if (p.value < 0) v = '−' + fmt(Math.abs(p.value));
-      return '<div class="parts-row"><span>' + esc(p.label) + '</span><span' + (p.value < 0 ? ' class="neg"' : '') + '>' + v + '</span></div>';
+      return '<div class="parts-row"><span>' + esc(T(p.label)) + '</span><span' + (p.value < 0 ? ' class="neg"' : '') + '>' + v + '</span></div>';
     }).join('') + '</div>';
   }
   function renderResult() {
     var r = lastResult;
     if (!r || !r.ok) { goHome(); return; }
     var v = verdictOf(r);
-    var bdayShort = r.birthdays.map(function (b) { return b.short; });
-    var metaText = r.inputs.baseDate + ' → ' + r.inputs.eventDate + ' · ' + r.period.months + ' 个月 / ' + r.period.weeks + ' 周 / ' + r.period.days + ' 天' +
-      (r.inputs.gapUnknown ? ' · 目标活动编号：不知道（按一年后估算）' : '');
+    var bdayShort = r.birthdays.map(function (b) { return T(b.short); });
+    var metaText = T('{base} → {event} · {months} 个月 / {weeks} 周 / {days} 天', {
+      base: r.inputs.baseDate, event: r.inputs.eventDate,
+      months: r.period.months, weeks: r.period.weeks, days: r.period.days
+    }) + (r.inputs.gapUnknown ? T(' · 目标活动编号：不知道（按一年后估算）') : '');
     var extraNotes = [];
-    if (r.inputs.gapUnknown) extraNotes.push('目标活动编号选了「不知道」：日期按一年后估算，活动间隔相关收益未计。');
-    if (!r.inputs.badgeWeekly) extraNotes.push('闪耀徽章兑换所按「否」处理：每周兑换所 500 免费水、10 火/周均未计。');
+    if (r.inputs.gapUnknown) extraNotes.push(T('目标活动编号选了「不知道」：日期按一年后估算，活动间隔相关收益未计。'));
+    if (!r.inputs.badgeWeekly) extraNotes.push(T('闪耀徽章兑换所按「否」处理：每周兑换所 500 免费水、10 火/周均未计。'));
 
     var stats = [
       '<div class="stats">',
       '  <div class="stat' + (r.fire.short > 0 ? ' warn' : '') + '">',
-      '    <span class="stat-label">活动开始火量</span>',
+      '    <span class="stat-label">' + esc(T('活动开始火量')) + '</span>',
       '    <span class="stat-value">' + fmt(r.fire.start) + '</span>',
-      '    <span class="stat-note">需求 ' + fmt(r.fire.need) + ' · ' + (r.fire.short > 0 ? '还差 ' + fmt(r.fire.short) : '余 ' + fmt(r.fire.left)) + '</span>',
+      '    <span class="stat-note">' + esc(T('需求 {need} · {gap}', {
+        need: fmt(r.fire.need),
+        gap: r.fire.short > 0 ? T('还差 {n}', { n: fmt(r.fire.short) }) : T('余 {n}', { n: fmt(r.fire.left) })
+      })) + '</span>',
       '  </div>',
       '  <div class="stat' + (r.free.short > 0 ? ' warn' : '') + '">',
-      '    <span class="stat-label">抽卡后免费水</span>',
+      '    <span class="stat-label">' + esc(T('抽卡后免费水')) + '</span>',
       '    <span class="stat-value">' + fmtSigned(r.free.balance) + '</span>',
-      '    <span class="stat-note">' + (r.free.short > 0 ? '缺口 ' + fmt(r.free.short) + '，用付费水补' : '够用') + '</span>',
+      '    <span class="stat-note">' + esc(r.free.short > 0 ? T('缺口 {n}，用付费水补', { n: fmt(r.free.short) }) : T('够用')) + '</span>',
       '  </div>',
       '  <div class="stat' + (r.paid.extraTopUp > 0 ? ' warn' : '') + '">',
-      '    <span class="stat-label">付费水余额</span>',
+      '    <span class="stat-label">' + esc(T('付费水余额')) + '</span>',
       '    <span class="stat-value">' + fmtSigned(r.paid.balance) + '</span>',
-      '    <span class="stat-note">' + (r.paid.extraTopUp > 0 ? '还需额外补 ' + fmt(r.paid.extraTopUp) : (r.free.short > 0 ? '补完缺口后剩 ' + fmt(r.paid.afterShort) : '可自由支配')) + '</span>',
+      '    <span class="stat-note">' + esc(r.paid.extraTopUp > 0 ? T('还需额外补 {n}', { n: fmt(r.paid.extraTopUp) }) : (r.free.short > 0 ? T('补完缺口后剩 {n}', { n: fmt(r.paid.afterShort) }) : T('可自由支配'))) + '</span>',
       '  </div>',
       '  <div class="stat">',
-      '    <span class="stat-label">养号花费</span>',
-      '    <span class="stat-value">' + fmt(r.spend.total) + '<small> 元</small></span>',
-      '    <span class="stat-note">月供 + 礼包</span>',
+      '    <span class="stat-label">' + esc(T('养号花费')) + '</span>',
+      '    <span class="stat-value">' + T('{n} 元', { n: fmt(r.spend.total) }) + '</span>',
+      '    <span class="stat-note">' + esc(T('月供 + 礼包')) + '</span>',
       '  </div>',
       '</div>'
     ].join('');
@@ -491,81 +519,81 @@
         '</details>'
       ].join('');
     }
-    var fireCard = foldCard('火量', fmt(r.fire.start) + ' 火', r.fire.short > 0, [
+    var fireCard = foldCard(esc(T('火量')), T('{n} 火', { n: fmt(r.fire.start) }), r.fire.short > 0, [
       '  <div class="kv">',
-      kv('号上当前火量', fmt(r.fire.current)),
-      kv('到活动开始可肝', fmt(r.fire.grind)),
-      kv('官网火罐包', fmt(r.fire.webFire)),
-      kv('火罐礼包', r.fire.packs + ' 包 × 200 = ' + fmt(r.fire.packFire)),
-      kv('活动开始时预计', fmt(r.fire.start), 'sum'),
-      kv('活动所需', fmt(r.fire.need)),
-      kv('剩余 / 缺口', r.fire.short > 0 ? '差 ' + fmt(r.fire.short) : '余 ' + fmt(r.fire.left), r.fire.short > 0 ? 'warn' : ''),
-      kv('需要碎水（10 水晶/火）', fmt(r.fire.crystals), r.fire.crystals > 0 ? 'warn' : ''),
+      kv(esc(T('号上当前火量')), fmt(r.fire.current)),
+      kv(esc(T('到活动开始可肝')), fmt(r.fire.grind)),
+      kv(esc(T('官网火罐包')), fmt(r.fire.webFire)),
+      kv(esc(T('火罐礼包')), T('{n} 包 × 200 = {m}', { n: r.fire.packs, m: fmt(r.fire.packFire) })),
+      kv(esc(T('活动开始时预计')), fmt(r.fire.start), 'sum'),
+      kv(esc(T('活动所需')), fmt(r.fire.need)),
+      kv(esc(T('剩余 / 缺口')), esc(r.fire.short > 0 ? T('差 {n}', { n: fmt(r.fire.short) }) : T('余 {n}', { n: fmt(r.fire.left) })), r.fire.short > 0 ? 'warn' : ''),
+      kv(esc(T('需要碎水（10 水晶/火）')), fmt(r.fire.crystals), r.fire.crystals > 0 ? 'warn' : ''),
       '  </div>',
-      '  <details class="sub"><summary>可肝火来源</summary>' + partsBlock(r.fire.parts) + '</details>'
+      '  <details class="sub"><summary>' + esc(T('可肝火来源')) + '</summary>' + partsBlock(r.fire.parts) + '</details>'
     ].join(''));
 
-    var pullCard = foldCard('抽卡 &amp; 免费水', fmtSigned(r.free.balance) + ' 水', r.free.short > 0, [
+    var pullCard = foldCard(esc(T('抽卡 & 免费水')), T('{n} 水', { n: fmtSigned(r.free.balance) }), r.free.short > 0, [
       '  <div class="kv">',
-      kv('计划抽数', fmt(r.pulls.planned) + ' 抽（' + r.pulls.wells + ' 井）'),
-      kv('绿抽', fmt(r.pulls.greenTotal) + ' 张（现有 ' + fmt(r.pulls.greenCurrent) + ' + 可获 ' + fmt(r.pulls.greenEarned) + '）'),
-      kv('粉票抵扣', fmt(r.pulls.pinkTickets) + ' 张 = ' + fmt(r.pulls.pinkPulls) + ' 抽'),
-      kv('付费十抽抵扣', fmt(r.pulls.paid10Bonus) + ' 抽'),
-      kv('仍需硬抽', fmt(r.pulls.remaining) + ' 抽'),
-      kv('抽卡消耗免费水', fmt(r.pulls.cost)),
-      kv('剩余绿抽', fmt(r.pulls.greenLeft)),
-      kv('当前免费水', fmt(r.free.current), 'sum'),
-      kv('到活动可获得免费水', fmt(r.free.gain)),
-      kv('碎水消耗（水晶）', fmt(r.fire.crystals)),
-      kv('抽卡后免费水结余', fmtSigned(r.free.balance), 'sum' + (r.free.short > 0 ? ' warn' : '')),
+      kv(esc(T('计划抽数')), esc(T('{n} 抽（{m} 井）', { n: fmt(r.pulls.planned), m: r.pulls.wells }))),
+      kv(esc(T('绿抽')), esc(T('{n} 张（现有 {a} + 可获 {b}）', { n: fmt(r.pulls.greenTotal), a: fmt(r.pulls.greenCurrent), b: fmt(r.pulls.greenEarned) }))),
+      kv(esc(T('粉票抵扣')), esc(T('{n} 张 = {m} 抽', { n: fmt(r.pulls.pinkTickets), m: fmt(r.pulls.pinkPulls) }))),
+      kv(esc(T('付费十抽抵扣')), esc(T('{n} 抽', { n: fmt(r.pulls.paid10Bonus) }))),
+      kv(esc(T('仍需硬抽')), esc(T('{n} 抽', { n: fmt(r.pulls.remaining) }))),
+      kv(esc(T('抽卡消耗免费水')), fmt(r.pulls.cost)),
+      kv(esc(T('剩余绿抽')), fmt(r.pulls.greenLeft)),
+      kv(esc(T('当前免费水')), fmt(r.free.current), 'sum'),
+      kv(esc(T('到活动可获得免费水')), fmt(r.free.gain)),
+      kv(esc(T('碎水消耗（水晶）')), fmt(r.fire.crystals)),
+      kv(esc(T('抽卡后免费水结余')), fmtSigned(r.free.balance), 'sum' + (r.free.short > 0 ? ' warn' : '')),
       '  </div>',
-      '  <details class="sub"><summary>免费水来源</summary>' + partsBlock(r.free.parts) + '</details>'
+      '  <details class="sub"><summary>' + esc(T('免费水来源')) + '</summary>' + partsBlock(r.free.parts) + '</details>'
     ].join(''));
 
-    var paidCard = foldCard('付费水', fmtSigned(r.paid.balance) + ' 水', r.paid.extraTopUp > 0, [
+    var paidCard = foldCard(esc(T('付费水')), T('{n} 水', { n: fmtSigned(r.paid.balance) }), r.paid.extraTopUp > 0, [
       '  <div class="kv">',
-      kv('当前付费水', fmt(r.paid.current)),
-      kv('月供净收入 / 支出', fmtSigned(r.paid.net)),
-      kv('付费水余额', fmtSigned(r.paid.balance), 'sum'),
-      kv('用付费水补免费水缺口', r.paid.usedForShort > 0 ? '−' + fmt(r.paid.usedForShort) : '0'),
-      kv('补完后付费水余额', fmt(r.paid.afterShort)),
-      kv('还需额外补氪付费水', fmt(r.paid.extraTopUp), r.paid.extraTopUp > 0 ? 'warn' : ''),
+      kv(esc(T('当前付费水')), fmt(r.paid.current)),
+      kv(esc(T('月供净收入 / 支出')), fmtSigned(r.paid.net)),
+      kv(esc(T('付费水余额')), fmtSigned(r.paid.balance), 'sum'),
+      kv(esc(T('用付费水补免费水缺口')), r.paid.usedForShort > 0 ? '−' + fmt(r.paid.usedForShort) : '0'),
+      kv(esc(T('补完后付费水余额')), fmt(r.paid.afterShort)),
+      kv(esc(T('还需额外补氪付费水')), fmt(r.paid.extraTopUp), r.paid.extraTopUp > 0 ? 'warn' : ''),
       '  </div>',
-      '  <details class="sub"><summary>付费水收支</summary>' + partsBlock(r.paid.parts, true) + '</details>'
+      '  <details class="sub"><summary>' + esc(T('付费水收支')) + '</summary>' + partsBlock(r.paid.parts, true) + '</details>'
     ].join(''));
 
     var spendRows = r.spend.parts.filter(function (p) { return p.value !== 0; }).map(function (p) {
-      return kv(esc(p.label), fmt(p.value) + ' 元');
+      return kv(esc(T(p.label)), esc(T('{n} 元', { n: fmt(p.value) })));
     }).join('');
-    var spendCard = foldCard('养号花费', fmt(r.spend.total) + ' 元', false, [
+    var spendCard = foldCard(esc(T('养号花费')), T('{n} 元', { n: fmt(r.spend.total) }), false, [
       '  <div class="kv">',
-      spendRows || kv('月供 / 礼包', '0 元'),
-      kv('合计', fmt(r.spend.total) + ' 元', 'sum'),
+      spendRows || kv(esc(T('月供 / 礼包')), esc(T('{n} 元', { n: 0 }))),
+      kv(esc(T('合计')), esc(T('{n} 元', { n: fmt(r.spend.total) })), 'sum'),
       '  </div>',
-      '  <p class="fine">只算月供和礼包，不含额外补氪的付费水（按实际买的付费水礼包另算）。</p>'
+      '  <p class="fine">' + esc(T('只算月供和礼包，不含额外补氪的付费水（按实际买的付费水礼包另算）。')) + '</p>'
     ].join(''));
 
     main.innerHTML = [
       '<section class="screen result">',
-      '  <p class="eyebrow">结果</p>',
+      '  <p class="eyebrow">' + esc(T('结果')) + '</p>',
       '  <h1 class="verdict' + (v.warn ? ' warn' : '') + '">' + esc(v.headline) + '</h1>',
       '  <p class="meta">' + esc(metaText) + '</p>',
       '  <p class="lede small">' + esc(v.sub) + '</p>',
       '  <div class="quicklinks">',
-      '    <button class="linkbtn" type="button" data-goto="0">改活动</button>',
-      '    <button class="linkbtn" type="button" data-goto="' + CARD_RES_STEP + '">改账号资源</button>',
-      '    <button class="linkbtn" type="button" data-goto="' + MONTHLY_START + '">改月供</button>',
+      '    <button class="linkbtn" type="button" data-goto="0">' + esc(T('改活动')) + '</button>',
+      '    <button class="linkbtn" type="button" data-goto="' + CARD_RES_STEP + '">' + esc(T('改账号资源')) + '</button>',
+      '    <button class="linkbtn" type="button" data-goto="' + MONTHLY_START + '">' + esc(T('改月供')) + '</button>',
       '  </div>',
       stats,
       fireCard,
       pullCard,
       paidCard,
       spendCard,
-      '  <p class="note-line">期间生日 ' + r.birthdays.length + ' 个' + (bdayShort.length ? '：' + esc(bdayShort.join('、')) : '') + '</p>',
+      '  <p class="note-line">' + esc(T('期间生日 {n} 个', { n: r.birthdays.length })) + (bdayShort.length ? esc(T('：{list}', { list: bdayShort.join(T('、')) })) : '') + '</p>',
       (extraNotes.length ? '  <p class="note-line">' + esc(extraNotes.join(' ')) + '</p>' : ''),
       '  <div class="actions result-actions">',
-      '    <button class="btn btn-ghost" type="button" data-action="home">重新开始</button>',
-      '    <button class="btn btn-primary" type="button" data-action="copy">复制结果</button>',
+      '    <button class="btn btn-ghost" type="button" data-action="home">' + esc(T('重新开始')) + '</button>',
+      '    <button class="btn btn-primary" type="button" data-action="copy">' + esc(T('复制结果')) + '</button>',
       '  </div>',
       '</section>'
     ].join('');
@@ -576,18 +604,32 @@
     if (!r || !r.ok) return '';
     var v = verdictOf(r);
     var lines = [];
-    lines.push('PJSK 冲榜资源规划（' + r.inputs.baseDate + ' → ' + r.inputs.eventDate + '）');
+    lines.push(T('PJSK 冲榜资源规划（{base} → {event}）', { base: r.inputs.baseDate, event: r.inputs.eventDate }));
     lines.push(v.headline);
     lines.push(v.sub);
-    lines.push('活动开始火量：' + fmt(r.fire.start) + '（需求 ' + fmt(r.fire.need) + '，' + (r.fire.short > 0 ? '差 ' + fmt(r.fire.short) : '余 ' + fmt(r.fire.left)) + '）');
-    lines.push('抽卡后免费水：' + fmtSigned(r.free.balance) + (r.free.short > 0 ? '（缺口 ' + fmt(r.free.short) + '）' : ''));
-    lines.push('付费水余额：' + fmtSigned(r.paid.balance) + '；补完缺口后 ' + fmt(r.paid.afterShort) + '；还需额外补氪 ' + fmt(r.paid.extraTopUp));
-    lines.push('养号花费：' + fmt(r.spend.total) + ' 元');
-    lines.push('抽卡 ' + fmt(r.pulls.planned) + ' 抽：绿抽 ' + fmt(r.pulls.greenTotal) + ' 张、粉票 ' + fmt(r.pulls.pinkTickets) + ' 张、付费十抽 +' + fmt(r.pulls.paid10Bonus) + '，仍需 ' + fmt(r.pulls.remaining) + ' 抽 = ' + fmt(r.pulls.cost) + ' 免费水');
-    lines.push('免费水：当前 ' + fmt(r.free.current) + ' + 可获得 ' + fmt(r.free.gain) + ' − 抽卡 ' + fmt(r.pulls.cost) + ' − 碎水 ' + fmt(r.fire.crystals) + ' = ' + fmtSigned(r.free.balance));
-    lines.push('期间生日 ' + r.birthdays.length + ' 个' + (r.birthdays.length ? '：' + r.birthdays.map(function (b) { return b.short; }).join('、') : ''));
-    if (r.inputs.gapUnknown) lines.push('目标活动编号选了「不知道」：日期按一年后估算，活动间隔相关收益未计。');
-    if (!r.inputs.badgeWeekly) lines.push('闪耀徽章兑换所按「否」处理：每周兑换所 500 免费水、10 火/周均未计。');
+    lines.push(T('活动开始火量：{start}（需求 {need}，{gap}）', {
+      start: fmt(r.fire.start), need: fmt(r.fire.need),
+      gap: r.fire.short > 0 ? T('差 {n}', { n: fmt(r.fire.short) }) : T('余 {n}', { n: fmt(r.fire.left) })
+    }));
+    lines.push(T('抽卡后免费水：{n}{short}', {
+      n: fmtSigned(r.free.balance),
+      short: r.free.short > 0 ? T('（缺口 {n}）', { n: fmt(r.free.short) }) : ''
+    }));
+    lines.push(T('付费水余额：{bal}；补完缺口后 {after}；还需额外补氪 {topUp}', {
+      bal: fmtSigned(r.paid.balance), after: fmt(r.paid.afterShort), topUp: fmt(r.paid.extraTopUp)
+    }));
+    lines.push(T('养号花费：{n} 元', { n: fmt(r.spend.total) }));
+    lines.push(T('抽卡 {planned} 抽：绿抽 {green} 张、粉票 {pink} 张、付费十抽 +{bonus}，仍需 {remaining} 抽 = {cost} 免费水', {
+      planned: fmt(r.pulls.planned), green: fmt(r.pulls.greenTotal), pink: fmt(r.pulls.pinkTickets),
+      bonus: fmt(r.pulls.paid10Bonus), remaining: fmt(r.pulls.remaining), cost: fmt(r.pulls.cost)
+    }));
+    lines.push(T('免费水：当前 {current} + 可获得 {gain} − 抽卡 {cost} − 碎水 {crystals} = {balance}', {
+      current: fmt(r.free.current), gain: fmt(r.free.gain), cost: fmt(r.pulls.cost),
+      crystals: fmt(r.fire.crystals), balance: fmtSigned(r.free.balance)
+    }));
+    lines.push(T('期间生日 {n} 个', { n: r.birthdays.length }) + (r.birthdays.length ? T('：{list}', { list: r.birthdays.map(function (b) { return T(b.short); }).join(T('、')) }) : ''));
+    if (r.inputs.gapUnknown) lines.push(T('目标活动编号选了「不知道」：日期按一年后估算，活动间隔相关收益未计。'));
+    if (!r.inputs.badgeWeekly) lines.push(T('闪耀徽章兑换所按「否」处理：每周兑换所 500 免费水、10 火/周均未计。'));
     return lines.join('\n');
   }
   function copyFallback(text) {
@@ -596,10 +638,10 @@
     var wrap = document.createElement('div');
     wrap.id = 'copyOverlay';
     wrap.className = 'copy-overlay';
-    wrap.innerHTML = '<div class="copy-box" role="dialog" aria-modal="true" aria-label="复制结果">' +
-      '<p class="copy-title">自动复制没成功，长按 / 全选下面这段再复制：</p>' +
+    wrap.innerHTML = '<div class="copy-box" role="dialog" aria-modal="true" aria-label="' + esc(T('复制结果')) + '">' +
+      '<p class="copy-title">' + esc(T('自动复制没成功，长按 / 全选下面这段再复制：')) + '</p>' +
       '<textarea class="copy-area" readonly></textarea>' +
-      '<div class="copy-actions"><button class="btn btn-primary" type="button" data-action="closeCopy">好了</button></div>' +
+      '<div class="copy-actions"><button class="btn btn-primary" type="button" data-action="closeCopy">' + esc(T('好了')) + '</button></div>' +
       '</div>';
     document.body.appendChild(wrap);
     var ta = wrap.querySelector('textarea');
@@ -616,10 +658,44 @@
     var text = resultText();
     if (!text) return;
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { showToast('已复制结果'); }, function () { copyFallback(text); });
+      navigator.clipboard.writeText(text).then(function () { showToast(T('已复制结果')); }, function () { copyFallback(text); });
     } else {
       copyFallback(text);
     }
+  }
+
+  // ---------------- language ----------------
+  function applyLanguage(next) {
+    if (!I18N) return;
+    cancelAdvance();
+    lang = next || 'zh-CN';
+    document.documentElement.lang = I18N.htmlLangOf(lang);
+    I18N.saveLang(lang);
+    if (langSelect) {
+      langSelect.value = lang;
+      langSelect.setAttribute('aria-label', T('语言'));
+    }
+    I18N.applyStatic(lang);
+    buildSteps();
+    errorMsg = '';
+    if (screen === 'home') renderHome();
+    else if (screen === 'result') renderResult();
+    else renderStep();
+    setChrome();
+  }
+  function fillLangOptions() {
+    if (!langSelect || !I18N) {
+      if (langSelect) langSelect.hidden = true;
+      return;
+    }
+    langSelect.innerHTML = I18N.LANGS.map(function (l) {
+      return '<option value="' + esc(l.id) + '">' + esc(l.label) + '</option>';
+    }).join('');
+    langSelect.value = lang;
+    langSelect.setAttribute('aria-label', T('语言'));
+    langSelect.addEventListener('change', function () {
+      applyLanguage(langSelect.value);
+    });
   }
 
   // ---------------- events ----------------
@@ -757,6 +833,11 @@
   });
 
   // ---------------- init ----------------
+  fillLangOptions();
+  buildSteps();
+  TOTAL = STEPS.length + 1;
+  if (I18N) I18N.applyStatic(lang);
+  document.documentElement.lang = I18N ? I18N.htmlLangOf(lang) : 'zh-CN';
   renderHome();
   setChrome();
 })();
